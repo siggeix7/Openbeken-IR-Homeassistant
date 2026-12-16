@@ -16,11 +16,10 @@ from fastapi.staticfiles import StaticFiles
 
 from . import images
 from .models import Device, Name, Remote, Topic, Transmission
-from .mqtt import Broker
+from .mqtt import LEARN_SECONDS, Broker
 from .store import Store
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
-LEARN_SECONDS = 20
 
 
 class IngressOnly:
@@ -132,19 +131,15 @@ def create_app(directory: Path, peer: str):
         closed = asyncio.create_task(ws.receive())
         try:
             await ws.send_json({"listening": LEARN_SECONDS})
-            done, _ = await asyncio.wait([result, closed], timeout=LEARN_SECONDS,
-                                         return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait([result, closed], return_when=asyncio.FIRST_COMPLETED)
             if closed in done:
                 return
-            message = result.result() if result in done else {
-                "error": "Nessun segnale ricevuto. Verifica il topic e il flag 14 di OpenBeken."
-            }
-            await ws.send_json(message)
+            await ws.send_json(result.result())
             await ws.close()
         except WebSocketDisconnect:
             pass
         finally:
-            broker.waiting.pop(device, None)
+            broker.end(device)
             closed.cancel()
             with suppress(asyncio.CancelledError):
                 await closed

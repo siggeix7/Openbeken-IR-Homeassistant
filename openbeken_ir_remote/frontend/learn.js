@@ -45,7 +45,7 @@ export function learn(device, button, onAccept) {
     socket.onmessage = event => {
       const { listening, error, code } = JSON.parse(event.data);
       if (listening) {
-        display(`Punta il telecomando verso ${device} e premi una volta il tasto da imparare.`, null, true);
+        display(`Punta il telecomando verso ${device} e premi brevemente il tasto una sola volta.`, null, true);
         const progress = $("#progress");
         progress.max = progress.value = listening;
         const end = Date.now() + listening * 1000;

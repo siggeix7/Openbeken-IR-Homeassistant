@@ -3,17 +3,19 @@ import json
 import logging
 import os
 import ssl
-import time
 from contextlib import suppress
 from pathlib import Path
+from time import monotonic
 from urllib.request import ProxyHandler, Request, build_opener
 
 import aiomqtt
 from fastapi import HTTPException
 
-from .models import Transmission, decode_ir
+from .models import RawCode, Transmission, decode_ir
 
 log = logging.getLogger("uvicorn.error")
+LEARN_SECONDS = 20
+BURST_SILENCE = 0.16
 
 
 def connection_options(path: Path):
@@ -38,6 +40,61 @@ def connection_options(path: Path):
     }
 
 
+class Capture:
+    """Keep the short burst from one press together, including its silent gaps."""
+
+    def __init__(self, device):
+        self.loop = asyncio.get_running_loop()
+        self.result = self.loop.create_future()
+        self.raw: RawCode | None = None
+        self.last_frame = 0
+        # The deadline applies to the first frame. A press near the end of
+        # the countdown must still have time to deliver its remaining frames.
+        self.timer = self.loop.call_later(LEARN_SECONDS, self.finish, {
+            "error": f"Nessun segnale ricevuto. Verifica {device}/infrared/recv (IR_Proxy) "
+                     f"o {device}/ir/get (IR con flag 14)."
+        })
+
+    def close(self):
+        self.timer.cancel()
+        self.result.cancel()
+
+    def finish(self, message):
+        self.timer.cancel()
+        if not self.result.done():
+            self.result.set_result(message)
+
+    def receive_raw(self, payload):
+        now = monotonic()
+        try:
+            data = json.loads(payload)
+        except (ValueError, RecursionError):
+            return
+        timings = data.get("timings") if isinstance(data, dict) else None
+        # Ignore isolated noise and short repeat frames without a leading code.
+        if not isinstance(timings, list) or len(timings) < (3 if self.raw else 7):
+            return
+        try:
+            frame = RawCode.model_validate(data)
+            if self.raw:
+                # IR_Proxy reports frames after they end, without timestamps.
+                # Estimate the gap, allowing for MQTT jitter and the firmware's
+                # minimum 8 ms of silence between frames (50 µs sampling).
+                gap_us = round((now - self.last_frame) * 1_000_000) - frame.duration_us
+                gap_us = max(8000, round(gap_us / 50) * 50)
+                frame = RawCode(
+                    modulation=frame.modulation,
+                    timings=[*self.raw.timings, -gap_us, *frame.timings],
+                )
+        except ValueError:
+            self.finish({"error": "Impulsi non validi o troppo lunghi per IR_Proxy. Premi brevemente e riprova."})
+            return
+        self.timer.cancel()
+        self.raw = frame
+        self.last_frame = now
+        self.timer = self.loop.call_later(BURST_SILENCE, self.finish, {"code": frame.model_dump()})
+
+
 class Broker:
     """One MQTT session, with at most one waiting learner per physical receiver."""
 
@@ -46,8 +103,8 @@ class Broker:
         self.task = None
         self.client = None
         self.devices = {}
-        self.waiting: dict[str, asyncio.Future] = {}
-        self.last_sent = {}
+        self.waiting: dict[str, Capture] = {}
+        self.busy_until = {}
         self.reason = "Connessione in corso…"
 
     async def stop(self):
@@ -71,7 +128,7 @@ class Broker:
                 else:
                     async with aiomqtt.Client(**options, timeout=6, max_queued_incoming_messages=128) as client:
                         topics = [(f"{topic}/{field}", 0) for topic in self.devices
-                                  for field in ("connected", "ir/get", "ir")]
+                                  for field in ("connected", "ir/get", "ir", "infrared/recv")]
                         granted = await client.subscribe(topics)
                         if 128 in granted:
                             raise aiomqtt.MqttError("Subscription denied")
@@ -93,13 +150,16 @@ class Broker:
             delay = min(30, delay * 2)
 
     def finish(self, device, result):
-        future = self.waiting.get(device)
-        if future and not future.done():
-            future.set_result(result)
+        if device in self.waiting:
+            self.waiting[device].finish(result)
+
+    def end(self, device):
+        self.waiting.pop(device).close()
 
     def receive(self, topic, payload, retained):
         device, _, field = topic.partition("/")
-        if device not in self.devices or not payload or len(payload) > 256:
+        limit = 4096 if field == "infrared/recv" else 256
+        if device not in self.devices or not payload or len(payload) > limit:
             return
         if field == "connected":
             state = payload.decode("ascii", errors="ignore").strip().lower()
@@ -108,10 +168,15 @@ class Broker:
                 if state == "offline":
                     self.finish(device, {"error": f"{device} è offline."})
             return
-        if retained or field not in ("ir/get", "ir"):
+        if retained or field not in ("ir/get", "ir", "infrared/recv"):
             return
         self.devices[device] = "online"
-        if device in self.waiting:
+        capture = self.waiting.get(device)
+        if not capture or capture.result.done():
+            return
+        if field == "infrared/recv":
+            capture.receive_raw(payload)
+        elif capture.raw is None:
             try:
                 code = decode_ir(payload)
                 if code:
@@ -131,18 +196,21 @@ class Broker:
 
     def begin(self, device):
         self.check(device)
-        future = asyncio.get_running_loop().create_future()
-        self.waiting[device] = future
-        return future
+        capture = Capture(device)
+        self.waiting[device] = capture
+        return capture.result
 
     async def send(self, tx: Transmission):
         self.check(tx.device)
-        now = time.monotonic()
-        if now - self.last_sent.get(tx.device, 0) < 0.13:
+        now = monotonic()
+        if now < self.busy_until.get(tx.device, 0):
             raise HTTPException(429, "Attendi un istante prima del prossimo comando.")
-        self.last_sent[tx.device] = now
+        topic, delay = f"cmnd/{tx.device}/IRSend", 0.13
+        if isinstance(tx.code, RawCode):
+            topic = f"{tx.device}/infrared/send"
+            delay = max(delay, tx.code.duration_us / 1_000_000 + 0.02)
+        self.busy_until[tx.device] = now + delay
         try:
-            await self.client.publish(f"cmnd/{tx.device}/IRSend", tx.code.payload(),
-                                      qos=0, retain=False, timeout=3)
+            await self.client.publish(topic, tx.code.payload(), qos=0, retain=False, timeout=3)
         except aiomqtt.MqttError as exc:
             raise HTTPException(503, "Invio MQTT non riuscito.") from exc

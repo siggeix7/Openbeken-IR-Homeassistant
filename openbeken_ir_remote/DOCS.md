@@ -4,12 +4,28 @@
 
 L'app comunica tramite lo stesso broker MQTT usato dal dispositivo. Non serve inserire l'IP di OpenBeken.
 
-1. In OpenBeken controlla che il driver `IR` sia attivo e che i pin del tuo modello siano configurati come `IRRecv` e `IRSend`.
-2. Apri **Config → Configure General/Flags**. Attiva il **flag 14**, `[IR] Do MQTT publish (RAW STRING) for incoming IR data`. Il flag 22 può restare attivo: il suo JSON da solo non contiene i campi usati dall'editor.
-3. Controlla che MQTT sia connesso e annota il topic del dispositivo, per esempio `IR-01`.
-4. In Home Assistant avvia l'app. Apri **Telecomandi IR → Gestisci** e verifica il nome. L'app include già `IR-01`. Per un altro dispositivo inserisci solo il topic base, ad esempio `IR-02`, rispettando le maiuscole. Non aggiungere `/ir/get` o `cmnd/`.
+1. In OpenBeken verifica i pin `IRRecv` e `IRSend` previsti per il tuo modello. Controlla che MQTT sia connesso e annota il topic del dispositivo, per esempio `IR-01`.
+2. Scegli **uno** dei due driver qui sotto. L'app riconosce il formato del segnale ricevuto e lo salva insieme al tasto.
+3. In Home Assistant avvia l'app. Apri **Telecomandi IR → Gestisci** e verifica il nome. L'app include già `IR-01`. Per un altro dispositivo inserisci solo il topic base, ad esempio `IR-02`, rispettando le maiuscole. Non aggiungere `/infrared/recv`, `/ir/get` o `cmnd/`.
 
 Il simbolo **MQTT** indica il collegamento al broker. **Online** e **Offline** indicano lo stato riportato da OpenBeken. **Stato non noto** significa che il dispositivo non ha ancora annunciato la propria presenza: puoi comunque provare l'apprendimento.
+
+### Impulsi RAW con `IR_Proxy`
+
+Usa questa modalità se il protocollo è sconosciuto o il driver `IR` non pubblica codici. Richiede un firmware con `IR_Proxy`, presente ad esempio nella build standard BK7231N `1.18.326`. Se nella pagina principale di OpenBeken è già attivo solo `IR_Proxy`, puoi passare all'apprendimento. I flag 14 e 15 non sono necessari in questa modalità.
+
+1. Per una prova fino al riavvio, in **Config → Execute Custom Command** esegui:
+   ```text
+   backlog stopDriver IR; startDriver IR_Proxy
+   ```
+2. Attendi la riconnessione MQTT e verifica che sia attivo `IR_Proxy`. Se il firmware non lo include, ripristina `IR` con `startDriver IR`.
+3. Se la prova funziona, per mantenere la modalità dopo il riavvio inserisci lo stesso comando in **Config → Change Startup Command Text**. Se il campo contiene già altri comandi, conservali e integra le due istruzioni nella sequenza. Per tornare al driver standard ripristina il testo originale e riavvia OpenBeken.
+
+### Codici decodificati con `IR`
+
+Se usi già `IR` con successo, mantieni questa modalità. In **Config → Configure General/Flags** attiva il **flag 14**, `[IR] Do MQTT publish (RAW STRING) for incoming IR data`. Nonostante il nome, il flag produce una stringa con protocollo, indirizzo, comando e bit. Il solo JSON del flag 22 non basta.
+
+**Cambio di driver:** il formato salvato determina come viene inviato il comando. Un codice `IRSend` richiede `IR`, una registrazione RAW richiede `IR_Proxy`. Per cambiare formato, riapprendi il comando sullo stesso riquadro della foto.
 
 ### Broker MQTT
 
@@ -22,7 +38,12 @@ Se usi l'app **Mosquitto broker** di Home Assistant, lascia vuoto **Broker MQTT 
 | Utente MQTT e password | Credenziali del broker esterno, se richieste |
 | Connessione TLS | Attivala per un broker TLS con certificato attendibile |
 
-Per ciascun dispositivo l'utente MQTT deve poter leggere `<topic>/connected`, `<topic>/ir/get` e `<topic>/ir`, e pubblicare su `cmnd/<topic>/IRSend`.
+Per ogni dispositivo l'app si iscrive a `<topic>/connected` e ai topic di ricezione di entrambi i driver. Consenti la pubblicazione per il formato usato:
+
+| Driver | Ricezione | Invio |
+| --- | --- | --- |
+| `IR_Proxy` | `<topic>/infrared/recv` | `<topic>/infrared/send` |
+| `IR` | `<topic>/ir/get` oppure `<topic>/ir` | `cmnd/<topic>/IRSend` |
 
 ## 2. Crea un telecomando
 
@@ -37,7 +58,7 @@ Per ciascun dispositivo l'utente MQTT deve poter leggere `<topic>/connected`, `<
 Per la prima prova scegli un tasto con un effetto facile da osservare, ad esempio **Volume +**.
 
 1. Seleziona il riquadro e premi **Apprendi**. Attendi che l'app chieda di premere il tasto.
-2. Entro 20 secondi punta il telecomando originale verso il ricevitore OpenBeken e premi brevemente **Volume +**. Viene acquisito un solo segnale nuovo; i messaggi precedenti conservati dal broker e le ripetizioni vengono ignorati.
+2. Entro 20 secondi punta il telecomando originale verso il ricevitore OpenBeken e premi brevemente **Volume +** una sola volta. L'app ignora i messaggi già conservati dal broker. Con `IR` ignora le ripetizioni; con `IR_Proxy` raggruppa le trame ravvicinate della pressione e mostra, per esempio, **RAW · 3 trame · 38 kHz**.
 3. Verifica il nome, punta il trasmettitore OpenBeken verso il televisore e premi **Prova**. L'invio MQTT non conferma che il televisore abbia ricevuto il segnale: controlla l'effetto sul televisore.
 4. Scegli **Usa codice** oppure **Riprova**. Ripeti per gli altri tasti e premi **Salva** in alto. Le modifiche ai tasti restano provvisorie fino a **Salva**.
 5. Tocca il tasto sulla foto. Per impostazione predefinita i riquadri sono invisibili. Il pulsante con l'occhio li rende visibili: verde per i tasti programmati, tratteggio per quelli da programmare.
@@ -54,16 +75,20 @@ L'opzione **Ripeti tenendo premuto** invia più volte lo stesso comando finché 
 
 ## Diagnosi
 
-**Nessun segnale ricevuto:** in **Impostazioni → Dispositivi e servizi → MQTT → Configura** ascolta il topic `IR-01/ir/get` e premi il tasto fisico. Un messaggio tipico è:
+**Nessun segnale ricevuto:** in **Impostazioni → Dispositivi e servizi → MQTT → Configura** ascolta `IR-01/#` (sostituisci `IR-01` con il tuo topic) e premi il tasto fisico da 15–30 cm. Il messaggio `connected: online` conferma solo la connessione.
+
+- Con `IR_Proxy` cerca `IR-01/infrared/recv` con i campi `timings` e `modulation`. Se dopo il riavvio non arriva nulla, verifica quale driver è attivo. Per riavviare solo il proxy già attivo, esegui `backlog stopDriver IR_Proxy; startDriver IR_Proxy` da **Config → Execute Custom Command** e attendi la riconnessione MQTT.
+- Con `IR` cerca `IR-01/ir/get` oppure `IR-01/ir`. Se vedi solo `IR-01/RESULT`, verifica il flag 14. Esempio di codice decodificato:
 
 ```text
 IR_NEC 0x7 0x2 0 (32 bits)
 ```
 
-Se OpenBeken omette il suffisso `/get`, l'app ascolta anche `IR-01/ir`. Se vedi solo `IR-01/RESULT`, verifica il flag 14. Controlla il topic, le autorizzazioni MQTT e il pin del ricevitore.
+Se non compare nessuno di questi messaggi, controlla il pin del ricevitore e prova un altro telecomando a infrarossi. Alcuni telecomandi Bluetooth usano gli infrarossi solo per l'accensione.
 
-**Il segnale è acquisito ma il dispositivo non risponde:** verifica che l'emettitore abbia linea di vista verso l'apparecchio e che il pin `IRSend` sia adatto al modello. Per il segnale di esempio l'app pubblica `NEC-7-2-0-20` su `cmnd/IR-01/IRSend`, senza `retain`. OpenBeken interpreta i parametri numerici in esadecimale: `20` corrisponde a 32 bit.
+**Il segnale è acquisito ma l'apparecchio non risponde:** verifica la linea di vista, il pin `IRSend` e che il driver corrisponda al formato del tasto. Usa **Prova** prima di salvare. I comandi sono sempre inviati senza `retain`.
 
-**Protocollo non riconosciuto:** la prima versione usa i protocolli che OpenBeken decodifica e sa riprodurre da protocollo, indirizzo, comando e numero di bit, tra cui NEC, Samsung, Sony, RC5 e RC6. Il flag 14 produce una stringa decodificata, non la registrazione temporale degli impulsi. Un hash `UNKNOWN` o sequenze complesse come lo stato completo di alcuni climatizzatori non sono riproducibili con questo metodo.
+- **RAW:** l'app invia un unico JSON con gli impulsi e le pause in microsecondi a 38 kHz. Il firmware non comunica la pausa fra trame separate: l'app la stima dall'arrivo dei messaggi MQTT. Se il risultato è incostante, ripeti l'apprendimento con una pressione breve. Il limite è 500 ms e 2047 byte per comando: alcune sequenze lunghe, ad esempio di climatizzatori, possono superarlo.
+- **IR:** per l'esempio sopra l'app invia `NEC-7-2-0-20` su `cmnd/IR-01/IRSend`. OpenBeken interpreta i numeri in esadecimale: `20` corrisponde a 32 bit. Se ottieni `UNKNOWN` o un protocollo non riproducibile, prova `IR_Proxy`.
 
 **La connessione è interrotta:** l'app ritenta la connessione MQTT automaticamente. Le pressioni avvenute mentre il broker è disconnesso non vengono accodate. Se necessario, controlla il registro dell'app e le opzioni del broker.

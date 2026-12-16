@@ -31,13 +31,19 @@ def test_mobile_photo_and_layout_survive_restart(application):
             "name": "Volume +", "x": 0.1, "y": 0.3, "w": 0.2, "h": 0.12,
             "code": {"protocol": "NEC", "bits": 32, "command": 11, "address": 7},
         }
-        data = {"name": "TV", "device": "IR-01", "revision": 1, "buttons": [key]}
+        raw_key = {
+            **key, "name": "Volume −", "x": 0.6,
+            "code": {"protocol": "RAW", "modulation": 38000,
+                     "timings": [1200, -1200, 450, -550, 450, -850, 450]},
+        }
+        data = {"name": "TV", "device": "IR-01", "revision": 1, "buttons": [key, raw_key]}
         assert client.put(url, json=data).status_code == 204
         assert client.put(url, json={**data, "buttons": []}).status_code == 409
         assert client.delete(f"{url}?revision=1").status_code == 409
     with TestClient(application) as client:
         remote, = client.get("/api/remotes").json()
         assert remote["buttons"][0]["code"] == key["code"]
+        assert remote["buttons"][1]["code"] == raw_key["code"]
         assert remote["revision"] == 2
         key["x"] = 0.9
         assert client.put(url, json={**data, "revision": 2}).status_code == 422

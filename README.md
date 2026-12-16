@@ -20,7 +20,7 @@ Per **Home Assistant OS** su `amd64` o `aarch64`, con broker MQTT e un dispositi
    ```
 2. Scegli **OpenBeken IR Remote** e premi **Installa**. Home Assistant costruirà l'immagine Docker localmente: la prima installazione può richiedere alcuni minuti.
 3. Premi **Avvia**, abilita **Mostra nella barra laterale** e apri **Telecomandi IR**.
-4. Verifica il broker e il topic (`IR-01` predefinito). In OpenBeken abilita il **flag 14** per pubblicare i segnali ricevuti.
+4. Verifica il broker e il topic (`IR-01` predefinito). In OpenBeken usa **`IR_Proxy`** per registrare gli impulsi anche se il protocollo è sconosciuto, oppure **`IR` con flag 14** per i codici decodificati. [Come scegliere e attivare il driver](openbeken_ir_remote/DOCS.md#1-collega-openbeken).
 5. Seleziona **Crea telecomando**, carica una foto e prova ad associare un tasto come **Volume +**.
 
 Il broker fornito da Home Assistant è rilevato automaticamente. Per un broker esterno usa la scheda **Configurazione** dell'app. L'editor non richiede YAML, HACS o automazioni per i singoli tasti.

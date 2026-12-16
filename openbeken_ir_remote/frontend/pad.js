@@ -1,4 +1,4 @@
-import { $, icon, notify, transmit } from "./ui.js";
+import { $, icon, notify, repeatInterval, transmit } from "./ui.js";
 
 const view = $("#workspace");
 const viewport = $("#viewport");
@@ -163,11 +163,12 @@ export class Pad {
     if (!this.editing) {
       this.held = false;
       if (el && this.remote.buttons[index].repeat && this.remote.buttons[index].code) {
+        const interval = repeatInterval(this.remote.buttons[index].code);
         el.setPointerCapture(event.pointerId);
         this.hold = setTimeout(() => {
           this.held = true;
           this.press(index, el);
-          this.hold = setInterval(() => this.press(index, el), 240);
+          this.hold = setInterval(() => this.press(index, el), interval);
         }, 400);
       }
       return;

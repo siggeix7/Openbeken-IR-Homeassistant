@@ -3,7 +3,14 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 Topic = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$")]
@@ -59,8 +66,37 @@ def decode_ir(payload: bytes) -> Code | None:
         raise ValueError(f"Segnale {protocol} non riproducibile con IRSend.") from exc
 
 
+class RawCode(BaseModel):
+    """Signed microseconds from OpenBeken IR_Proxy, with a mark at both ends."""
+
+    model_config = ConfigDict(extra="forbid")
+    protocol: Literal["RAW"] = "RAW"
+    modulation: Literal[38000]
+    timings: list[StrictInt] = Field(min_length=3, max_length=700)
+
+    def payload(self) -> str:
+        return self.model_dump_json(exclude={"protocol"})
+
+    @model_validator(mode="after")
+    def replayable(self):
+        if len(self.timings) % 2 == 0:
+            raise ValueError("Il segnale deve terminare con un impulso.")
+        for i, duration in enumerate(self.timings):
+            if not (50 <= duration <= 50000 if i % 2 == 0 else -200000 <= duration <= -50):
+                raise ValueError("Sequenza di impulsi e pause non valida.")
+        # 1.18.326: drv_ir_proxy.c accepts up to 700 durations, but new_mqtt.c
+        # copies incoming payloads into a 2048-byte buffer including the final NUL.
+        if self.duration_us > 500000 or len(self.payload()) > 2047:
+            raise ValueError("Sequenza troppo lunga per IR_Proxy.")
+        return self
+
+    @property
+    def duration_us(self):
+        return sum(map(abs, self.timings))
+
+
 class Transmission(Device):
-    code: Code
+    code: Code | RawCode
 
 
 class Button(BaseModel):
@@ -72,7 +108,7 @@ class Button(BaseModel):
     shape: Literal["rect", "ellipse"] = "rect"
     opacity: Position = 0
     repeat: bool = False
-    code: Code | None = None
+    code: Code | RawCode | None = None
 
     @model_validator(mode="after")
     def inside_image(self):

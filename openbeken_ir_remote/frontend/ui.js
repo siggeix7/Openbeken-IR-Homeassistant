@@ -71,8 +71,18 @@ export async function run(control, action) {
 }
 
 export function describe(code) {
+  if (code.protocol === "RAW") {
+    const frames = 1 + code.timings.filter(t => t <= -8000).length;
+    return `RAW · ${frames === 1 ? "1 trama" : `${frames} trame`} · ${code.modulation / 1000} kHz`;
+  }
   const hex = n => `0x${n.toString(16).toUpperCase()}`;
   return `${code.protocol} · ${hex(code.address)} / ${hex(code.command)} · ${code.bits} bit`;
+}
+
+export function repeatInterval(code) {
+  if (code.protocol !== "RAW") return 240;
+  const duration = code.timings.reduce((sum, t) => sum + Math.abs(t), 0);
+  return Math.max(240, Math.ceil(duration / 1000) + 60);
 }
 
 export async function transmit(device, code, test = false) {
