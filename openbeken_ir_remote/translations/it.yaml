@@ -1,0 +1,16 @@
+configuration:
+  mqtt_host:
+    name: Broker MQTT esterno
+    description: Lascia vuoto per usare automaticamente il broker MQTT di Home Assistant.
+  mqtt_port:
+    name: Porta MQTT
+    description: Per il broker esterno, di solito 1883 oppure 8883 con TLS.
+  mqtt_username:
+    name: Utente MQTT
+    description: Solo per un broker esterno.
+  mqtt_password:
+    name: Password MQTT
+    description: Solo per un broker esterno.
+  mqtt_tls:
+    name: Connessione TLS
+    description: Usa TLS con verifica del certificato sul broker esterno.
