@@ -1,7 +1,10 @@
 import asyncio
+import base64
 import os
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
+from typing import Literal
 
 from fastapi import (
     FastAPI,
@@ -11,11 +14,12 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 
-from . import images
-from .models import Device, Name, Remote, Topic, Transmission
+from . import archives, images
+from .models import Device, Id, Macro, Name, RemoteEdit, Topic, Transmission
 from .mqtt import LEARN_SECONDS, Broker
 from .store import Store
 
@@ -48,6 +52,7 @@ def create_app(directory: Path, peer: str):
         nonlocal store
         directory.mkdir(exist_ok=True, parents=True)
         store = Store(directory / "remotes.sqlite")
+        broker.attach(store)
         await broker.start(store.devices())
         try:
             yield
@@ -65,17 +70,24 @@ def create_app(directory: Path, peer: str):
 
     @app.get("/api/status")
     async def status():
-        return {"mqtt": broker.client is not None, "reason": broker.reason, "devices": broker.devices}
+        return {"mqtt": broker.client is not None, "reason": broker.reason, "devices": broker.devices,
+                "macro": broker.runner.status, "discovery_error": broker.discovery.error}
+
+    def require_idle():
+        if broker.waiting or broker.runner.task:
+            raise HTTPException(409, "Termina prima la macro o l’apprendimento in corso.")
 
     @app.post("/api/devices", status_code=204)
     async def add_device(body: Device):
         async with devices_lock:
+            require_idle()
             store.add_device(body.device)
             await broker.start(store.devices())
 
     @app.delete("/api/devices/{device}", status_code=204)
     async def remove_device(device: Topic):
         async with devices_lock:
+            require_idle()
             store.remove_device(device)
             await broker.start(store.devices())
 
@@ -83,9 +95,7 @@ def create_app(directory: Path, peer: str):
     async def remotes():
         return store.remotes()
 
-    @app.post("/api/remotes", status_code=201)
-    async def create(request: Request, name: Name, device: Topic):
-        store.require_device(device)
+    async def upload(request: Request):
         from_url = request.headers.get("content-type", "").startswith("text/plain")
         data = bytearray()
         async for part in request.stream():
@@ -95,17 +105,38 @@ def create_app(directory: Path, peer: str):
         async with image_lock:
             if from_url:
                 data = await asyncio.to_thread(images.download, data.decode(errors="replace").strip())
-            photo, thumb = await asyncio.to_thread(images.prepare, data)
+            return await asyncio.to_thread(images.prepare, data)
+
+    @app.post("/api/photo")
+    async def preview(request: Request):
+        photo, _ = await upload(request)
+        return Response(photo, media_type="image/jpeg")
+
+    @app.post("/api/remotes", status_code=201)
+    async def create(request: Request, name: Name, device: Topic):
+        store.require_device(device)
+        photo, thumb = await upload(request)
         return {"id": store.create(name, device, photo, thumb)}
 
     @app.get("/api/remotes/{uid}/image")
     async def image(uid: str, thumb: bool = False):
         return Response(store.image(uid, thumb), media_type="image/jpeg",
-                        headers={"Cache-Control": "private, max-age=86400"})
+                        headers={"Cache-Control": "private, no-cache"})
 
     @app.put("/api/remotes/{uid}", status_code=204)
-    async def update(uid: str, remote: Remote):
-        store.update(uid, remote)
+    async def update(uid: str, remote: RemoteEdit):
+        prepared = (None, None)
+        if remote.photo is not None:
+            async with image_lock:
+                try:
+                    data = base64.b64decode(remote.photo, validate=True)
+                except ValueError as exc:
+                    raise HTTPException(400, "Foto non valida.") from exc
+                if len(data) > images.LIMIT:
+                    raise HTTPException(413, images.TOO_LARGE)
+                prepared = await asyncio.to_thread(images.prepare, data)
+        store.update(uid, remote, prepared)
+        broker.discovery.refresh()
 
     @app.post("/api/remotes/{uid}/duplicate", status_code=201)
     async def duplicate(uid: str):
@@ -114,10 +145,86 @@ def create_app(directory: Path, peer: str):
     @app.delete("/api/remotes/{uid}", status_code=204)
     async def delete(uid: str, revision: int):
         store.delete(uid, revision)
+        broker.discovery.refresh()
+
+    @app.get("/api/macros")
+    async def macros():
+        return store.macros()
+
+    @app.post("/api/macros", status_code=201)
+    async def add_macro(body: Macro):
+        uid = store.save_macro(body)
+        broker.discovery.refresh()
+        return {"id": uid}
+
+    @app.put("/api/macros/{uid}", status_code=204)
+    async def edit_macro(uid: Id, body: Macro):
+        store.save_macro(body, uid)
+        broker.discovery.refresh()
+
+    @app.delete("/api/macros/{uid}", status_code=204)
+    async def delete_macro(uid: Id, revision: int):
+        store.delete_macro(uid, revision)
+        broker.discovery.refresh()
+
+    @app.post("/api/macros/{uid}/run", status_code=204)
+    async def start_macro(uid: Id):
+        broker.runner.start(uid)
+
+    @app.post("/api/macros/stop", status_code=204)
+    async def stop_macro():
+        await broker.runner.stop()
+
+    @app.get("/api/archive")
+    async def backup(uid: Id | None = None):
+        file = archives.export(store, uid)
+        filename = "telecomando.zip" if uid else "openbeken-backup.zip"
+        return StreamingResponse(iter(lambda: file.read(65536), b""), media_type="application/zip",
+                                 headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                          "Cache-Control": "no-store"}, background=BackgroundTask(file.close))
+
+    @app.post("/api/archive", status_code=204)
+    async def restore(request: Request, mode: Literal["import", "restore"], device: Topic | None = None):
+        async with image_lock:
+            with SpooledTemporaryFile(max_size=4 * 1024 * 1024) as file:
+                async for part in request.stream():
+                    if file.tell() + len(part) > archives.LIMIT:
+                        raise HTTPException(413, archives.TOO_LARGE)
+                    file.write(part)
+                library, photos = await asyncio.to_thread(archives.read, file)
+            async with devices_lock:
+                if mode == "restore":
+                    require_idle()
+                archives.apply(store, library, photos, mode, device)
+                if mode == "restore":
+                    broker.runner.status = None
+                    await broker.start(store.devices())
+                broker.discovery.refresh()
 
     @app.post("/api/send", status_code=204)
     async def send(body: Transmission):
         await broker.send(body)
+
+    @app.websocket("/api/monitor")
+    async def monitor(ws: WebSocket):
+        await ws.accept()
+        queue = asyncio.Queue(maxsize=40)
+        broker.monitors.add(queue)
+        closed = asyncio.create_task(ws.receive())
+        try:
+            while True:
+                event = asyncio.create_task(queue.get())
+                done, _ = await asyncio.wait([closed, event], return_when=asyncio.FIRST_COMPLETED)
+                if closed in done:
+                    break
+                await ws.send_json(event.result())
+        except WebSocketDisconnect:
+            pass
+        finally:
+            broker.monitors.remove(queue)
+            closed.cancel()
+            event.cancel()
+            await asyncio.gather(closed, event, return_exceptions=True)
 
     @app.websocket("/api/learn/{device}")
     async def learn(ws: WebSocket, device: Topic):

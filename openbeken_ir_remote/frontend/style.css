@@ -90,7 +90,8 @@ button[aria-pressed=true] { border-color: var(--accent); background: var(--wash)
 [data-state=offline] .dot { background: #ee6b72 }
 [data-state=online] .state { color: var(--green) }
 [data-state=offline] .state { color: var(--danger) }
-.collection { padding-block: clamp(24px, 5vw, 54px) 60px }
+.collection { padding-block: clamp(18px, 3vw, 36px) 60px }
+.collection > section + section { margin-top: 32px }
 #empty {
   background: linear-gradient(110deg, var(--paper) 25%, var(--wash));
   border: 1px solid var(--line); border-radius: 26px; padding: 30px 6%;
@@ -153,10 +154,15 @@ button[aria-pressed=true] { border-color: var(--accent); background: var(--wash)
 #buttons { position: absolute; inset: 0 }
 .key {
   position: absolute; display: block; border: 0; padding: 0; border-radius: 6px;
-  min-height: 0; width: 0; height: 0; color: #fff; background: rgb(90 70 240 / var(--opacity));
+  min-height: 0; width: 0; height: 0; color: #fff;
+  background: color-mix(in srgb, var(--key-color) calc(100% * var(--opacity)), transparent);
   transition: background .1s, box-shadow .1s; touch-action: manipulation;
 }
 .key.ellipse { border-radius: 50%; clip-path: ellipse(50% 50% at center) }
+.key-label {
+  display: block; padding: 2px; font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 4px #000;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
 .editing .key.ellipse { clip-path: none }
 .editing .key, .drawing #stage { touch-action: none }
 .editing .key { cursor: move }
@@ -255,7 +261,13 @@ output { color: var(--accent); float: right }
 .receive p { font-size: 14px; margin: 8px 0 }
 progress { width: 85%; height: 8px }
 #signal { color: var(--accent); font-size: 13px; overflow-wrap: anywhere }
-#learn-dialog .actions { margin-top: 12px; gap: 6px }
+#matches, #quality { overflow-wrap: anywhere; margin-top: 4px }
+#matches { color: var(--accent) }
+#learn-dialog .actions {
+  margin-top: 12px; gap: 6px; position: sticky; bottom: -8px; padding-block: 8px; background: var(--paper);
+}
+#learn-dialog:has(details[open]) .receive { padding-block: 0 12px }
+#learn-dialog:has(details[open]) .receive .glyph { display: none }
 #learn-dialog .actions button { padding-inline: 4px; white-space: nowrap; font-size: 13px }
 #toast {
   position: fixed; z-index: 10; bottom: max(18px, env(safe-area-inset-bottom));
@@ -265,6 +277,43 @@ progress { width: 85%; height: 8px }
 }
 #toast.error { background: #93384b }
 body:has(#workspace:not([hidden])) > #toast { top: 72px; bottom: auto }
+.quick-tools { display: flex; gap: 10px; margin-bottom: 26px }
+.quick-tools button { border-radius: 14px; padding: 13px 20px }
+.quick-tools .glyph, .tile .icon, .history .icon { color: var(--accent) }
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px }
+#favorite-list, #all-keys, #no-keys { margin-top: 14px }
+.tile {
+  display: flex; align-items: center; padding-right: 3px; border-radius: 15px;
+  background: var(--paper); border: 1px solid var(--line); min-width: 0;
+}
+.tile > button:first-child { flex: 1; display: block; text-align: left; border: 0; padding: 13px }
+.tile strong, .tile small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tile small { font-weight: 450; margin-top: 3px }
+.tile .icon[aria-pressed=true] .glyph { fill: currentColor }
+#macro-status { background: var(--wash); color: var(--accent); padding: 10px 12px; border-radius: 15px; margin-top: 10px; font-size: 14px }
+#macro-status span { overflow-wrap: anywhere }
+#macros .heading { margin-bottom: 8px }
+#macro-empty { font-size: 14px }
+#macros { margin-bottom: 20px }
+.history { gap: 2px; flex-shrink: 0 }
+.stack, details form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px }
+form:not(.row) { grid-template-columns: minmax(0, 1fr) }
+.scroll-list { overflow: auto; max-height: 48dvh; overscroll-behavior: contain }
+details { min-width: 0 }
+summary { font-size: 14px; color: var(--accent); cursor: pointer; font-weight: 650; padding-block: 6px }
+summary + * { margin-top: 10px }
+input[type=color] { padding: 3px; width: 72px; min-height: 38px }
+input[type=checkbox] { flex: none }
+dialog.roomy { width: min(590px, calc(100% - 24px)) }
+dialog .check { overflow-wrap: anywhere }
+.step { padding: 10px; border-radius: 15px; background: var(--page) }
+.step .row { gap: 4px }
+.step strong { color: var(--accent); width: 26px; font-size: 14px }
+.step label { margin-top: 6px; justify-content: flex-end; color: var(--soft); font-size: 13px }
+.step input { max-width: 92px; margin: 0 0 0 8px; padding: 6px }
+.event { border-top: 1px solid var(--line); padding-block: 12px; overflow-wrap: anywhere; font-size: 14px }
+.event summary, .event details { font-size: 12px }
+#crop { margin: auto; display: block; max-width: 100%; max-height: 44dvh; touch-action: none; cursor: crosshair }
 @media (max-width: 640px) {
   .mast .wrap { height: 64px; gap: 8px }
   .mast img { width: 33px; height: 33px }
@@ -284,6 +333,18 @@ body:has(#workspace:not([hidden])) > #toast { top: 72px; bottom: auto }
   .pad-head { height: 60px; padding-inline: 6px 12px; gap: 4px }
   #remote-title { font-size: 15px }
   .pad-head .push { font-size: 13px; padding-inline: 11px }
+  .pad-head .history { padding: 0 }
+  .history .icon { flex-basis: 36px; width: 36px }
+  .history .primary { padding: 10px }
+  .quick-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 20px }
+  .quick-tools button { flex-direction: column; font-size: 12px; padding: 11px 2px }
+  .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .tile > button:first-child { padding: 12px 8px }
+  .tile .icon, .step .icon { width: 34px; flex-basis: 34px }
+  .tile small { font-size: 12px }
+  .collection > section + section { margin-top: 22px }
+  .editing .tools { gap: 5px }
+  .editing #add-key { padding-inline: 9px }
   .tools { gap: 10px; justify-content: space-evenly; padding-inline: 6px }
   dialog { padding: 19px }
   dialog h2 { font-size: 19px }
@@ -310,6 +371,9 @@ body:has(#workspace:not([hidden])) > #toast { top: 72px; bottom: auto }
   #add-key { padding-inline: 9px }
   .tools { gap: 5px }
   .actions button { font-size: 13px; gap: 4px }
+  #save .glyph, #add-key .glyph { display: none }
+  .tools .icon { width: 36px; flex-basis: 36px }
+  .tile-grid { grid-template-columns: 1fr }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important }

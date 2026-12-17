@@ -11,6 +11,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import aiomqtt
 from fastapi import HTTPException
 
+from .actions import Discovery, MacroRunner
 from .models import RawCode, Transmission, decode_ir
 
 log = logging.getLogger("uvicorn.error")
@@ -106,8 +107,22 @@ class Broker:
         self.waiting: dict[str, Capture] = {}
         self.busy_until = {}
         self.reason = "Connessione in corso…"
+        self.monitors = set()
+        self.discovery = self.runner = None
+
+    def attach(self, store):
+        self.runner = MacroRunner(store, self)
+        self.discovery = Discovery(store, self)
+
+    def report(self, direction, device, detail, code=None):
+        for queue in self.monitors:
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait({"direction": direction, "device": device, "detail": detail, "code": code})
 
     async def stop(self):
+        if self.runner:
+            await self.runner.stop()
         if self.task:
             self.task.cancel()
             with suppress(asyncio.CancelledError):
@@ -126,18 +141,43 @@ class Broker:
                 if options is None:
                     self.reason = "Configura un broker MQTT nelle opzioni dell’app o avvia Mosquitto."
                 else:
+                    if self.discovery:
+                        options["will"] = aiomqtt.Will(self.discovery.availability, "offline", qos=1, retain=True)
                     async with aiomqtt.Client(**options, timeout=6, max_queued_incoming_messages=128) as client:
                         topics = [(f"{topic}/{field}", 0) for topic in self.devices
                                   for field in ("connected", "ir/get", "ir", "infrared/recv")]
                         granted = await client.subscribe(topics)
                         if 128 in granted:
                             raise aiomqtt.MqttError("Subscription denied")
+                        sync = None
+                        if self.discovery:
+                            granted = await client.subscribe([(self.discovery.command + "+", 0),
+                                                              ("homeassistant/status", 0)])
+                            if 128 in granted:
+                                self.discovery.error = "Accesso ai topic Home Assistant negato dal broker."
+                            else:
+                                sync = asyncio.create_task(self.discovery.run(client))
                         self.client = client
                         self.reason = ""
                         delay = 2
                         log.info("MQTT connesso, dispositivi: %d", len(self.devices))
-                        async for message in client.messages:
-                            self.receive(str(message.topic), message.payload, message.retain)
+                        try:
+                            async for message in client.messages:
+                                topic = str(message.topic)
+                                if sync and (topic == "homeassistant/status" or topic.startswith(self.discovery.command)):
+                                    await self.discovery.handle(topic, message.payload, message.retain)
+                                else:
+                                    self.receive(topic, message.payload, message.retain)
+                        finally:
+                            self.client = None
+                            if self.runner:
+                                await self.runner.stop()
+                            if sync:
+                                sync.cancel()
+                                await asyncio.gather(sync, return_exceptions=True)
+                                with suppress(aiomqtt.MqttError):
+                                    await client.publish(self.discovery.availability, "offline", qos=1,
+                                                         retain=True, timeout=1)
             except (OSError, KeyError, ValueError, aiomqtt.MqttError) as exc:
                 self.reason = "Controlla il servizio MQTT e le opzioni del broker. Riprovo automaticamente."
                 log.warning("MQTT non disponibile (%s), nuovo tentativo tra %ds", type(exc).__name__, delay)
@@ -165,12 +205,22 @@ class Broker:
             state = payload.decode("ascii", errors="ignore").strip().lower()
             if state in ("online", "offline"):
                 self.devices[device] = state
+                self.report("MQTT", device, state)
                 if state == "offline":
                     self.finish(device, {"error": f"{device} è offline."})
+                    if self.runner and device in self.runner.devices:
+                        self.runner.task.cancel()
             return
         if retained or field not in ("ir/get", "ir", "infrared/recv"):
             return
         self.devices[device] = "online"
+        if self.monitors:
+            try:
+                code = RawCode.model_validate_json(payload) if field == "infrared/recv" else decode_ir(payload)
+                self.report("RX", device, field if code else "Ripetizione o segnale ignorato",
+                            code.model_dump() if code else None)
+            except ValueError:
+                self.report("RX", device, f"{field} · Segnale non riproducibile")
         capture = self.waiting.get(device)
         if not capture or capture.result.done():
             return
@@ -193,6 +243,8 @@ class Broker:
             raise HTTPException(503, f"{device} è offline.")
         if device in self.waiting:
             raise HTTPException(409, f"Apprendimento già in corso su {device}.")
+        if self.runner and device in self.runner.devices and asyncio.current_task() != self.runner.task:
+            raise HTTPException(409, f"Macro in corso su {device}.")
 
     def begin(self, device):
         self.check(device)
@@ -205,12 +257,19 @@ class Broker:
         now = monotonic()
         if now < self.busy_until.get(tx.device, 0):
             raise HTTPException(429, "Attendi un istante prima del prossimo comando.")
-        topic, delay = f"cmnd/{tx.device}/IRSend", 0.13
-        if isinstance(tx.code, RawCode):
+        code = tx.adjusted(tx.code)
+        topic, delay = f"cmnd/{tx.device}/IRSend", 0.13 * (1 + tx.repeats)
+        if isinstance(code, RawCode):
             topic = f"{tx.device}/infrared/send"
-            delay = max(delay, tx.code.duration_us / 1_000_000 + 0.02)
+            delay = max(0.13, code.duration_us / 1_000_000 + 0.02)
+            payload = code.payload()
+        else:
+            payload = code.payload(tx.repeats)
         self.busy_until[tx.device] = now + delay
         try:
-            await self.client.publish(topic, tx.code.payload(), qos=0, retain=False, timeout=3)
+            await self.client.publish(topic, payload, qos=0, retain=False, timeout=3)
+            self.report("TX", tx.device, f"{topic} · MQTT" + (f" · +{tx.repeats}" if tx.repeats else ""),
+                        code.model_dump())
         except aiomqtt.MqttError as exc:
+            self.report("TX", tx.device, "Invio MQTT non riuscito")
             raise HTTPException(503, "Invio MQTT non riuscito.") from exc

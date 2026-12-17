@@ -1,5 +1,15 @@
 export const $ = (selector) => document.querySelector(selector);
 
+export function newId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
+}
+
+export function socketFor(path) {
+  const url = new URL(`api/${path}`, document.baseURI);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return new WebSocket(url);
+}
+
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.classList.add("glyph");
@@ -49,9 +59,12 @@ export async function api(path, method = "GET", data = null) {
   }
   const response = await fetch(`api/${path}`, options);
   if (response.status === 204) return;
+  if (response.ok && /^(image\/jpeg|application\/zip)/.test(response.headers.get("content-type"))) return response.blob();
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
     if (typeof result?.detail === "string") throw new Error(result.detail);
+    if (response.status === 422 && path.startsWith("macros")) throw new Error("Controlla i passi, i tempi di attesa e il nome della macro.");
+    if (response.status === 422 && path === "send") throw new Error("Sequenza non valida o troppo lunga. Riduci le pause o le ripetizioni.");
     if (response.status === 422) throw new Error("Controlla i nomi, i campi e la posizione dei tasti.");
     throw new Error(`Richiesta non riuscita (${response.status}). Riapri l’app e riprova.`);
   }
@@ -79,13 +92,21 @@ export function describe(code) {
   return `${code.protocol} · ${hex(code.address)} / ${hex(code.command)} · ${code.bits} bit`;
 }
 
-export function repeatInterval(code) {
-  if (code.protocol !== "RAW") return 240;
-  const duration = code.timings.reduce((sum, t) => sum + Math.abs(t), 0);
+export function rawTimings(code, { repeats = 0, gap_ms = null }) {
+  const gap = -Math.round((gap_ms || 40) * 20) * 50;
+  const frame = code.timings.map(t => t <= -8000 && gap_ms ? gap : t);
+  const full = [...frame];
+  for (let i = 0; i < repeats; i++) full.push(gap, ...frame);
+  return full;
+}
+
+export function repeatInterval(key) {
+  if (key.code.protocol !== "RAW") return Math.max(240, 130 * (1 + (key.repeats || 0)) + 60);
+  const duration = rawTimings(key.code, key).reduce((sum, t) => sum + Math.abs(t), 0);
   return Math.max(240, Math.ceil(duration / 1000) + 60);
 }
 
-export async function transmit(device, code, test = false) {
-  await api("send", "POST", { device, code });
+export async function transmit(device, { code, gap_ms = null, repeats = 0 }, test = false) {
+  await api("send", "POST", { device, code, gap_ms, repeats });
   if (test) notify("Comando inviato a MQTT");
 }

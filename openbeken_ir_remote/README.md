@@ -4,8 +4,10 @@ Crea i tuoi telecomandi a partire da una foto. Puoi disegnare i pulsanti diretta
 
 - Gestione di più telecomandi e dispositivi IR.
 - Importazione dalla fotocamera, dalla galleria o da un link HTTPS.
-- Editor con zoom, tasti rettangolari o ellittici e regolazione dell'opacità.
-- Apprendimento, prova e pressione prolungata tramite MQTT.
-- Foto e impostazioni salvate localmente nei dati dell'app.
+- Editor fotografico con ritaglio, griglie, colori, etichette e bozze automatiche.
+- Apprendimento IR e RAW con confronto di tre pressioni, monitor e prove di invio.
+- Telecomando universale, preferiti e macro con attese fra i comandi.
+- Pulsanti per le plance e le automazioni di Home Assistant tramite MQTT Discovery.
+- Backup locale, ripristino e condivisione di singoli telecomandi con foto e tasti.
 
 Attiva **Mostra nella barra laterale** e apri **Telecomandi IR**. Consulta la scheda **Documentazione** per configurare il ricevitore e provare il primo tasto.

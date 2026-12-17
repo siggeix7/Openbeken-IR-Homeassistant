@@ -1,4 +1,4 @@
-import { $, icon, notify, repeatInterval, transmit } from "./ui.js";
+import { $, icon, newId, notify, repeatInterval, transmit } from "./ui.js";
 
 const view = $("#workspace");
 const viewport = $("#viewport");
@@ -14,6 +14,7 @@ function position(element, key) {
     width: `${key.w * 100}%`, height: `${key.h * 100}%`,
   });
   element.style.setProperty("--opacity", key.opacity);
+  element.style.setProperty("--key-color", key.color || "#5a46f0");
 }
 
 function keyElement(key, index, active) {
@@ -23,6 +24,12 @@ function keyElement(key, index, active) {
   el.dataset.index = index;
   el.title = key.name;
   el.setAttribute("aria-label", key.name);
+  if (key.show_label) {
+    const label = document.createElement("span");
+    label.className = "key-label";
+    label.textContent = key.name;
+    el.append(label);
+  }
   position(el, key);
   if (active) {
     el.classList.add("active");
@@ -81,7 +88,7 @@ export class Pad {
     });
   }
 
-  show(remote, editing) {
+  show(remote, editing, selected = 0) {
     this.stopHold();
     this.remote = remote;
     this.editing = editing;
@@ -91,9 +98,14 @@ export class Pad {
     view.classList.toggle("editing", editing);
     view.classList.remove("revealed");
     $("#reveal").setAttribute("aria-pressed", "false");
-    photo.src = `api/remotes/${remote.id}/image`;
-    this.select(editing && remote.buttons.length ? 0 : -1);
+    this.showPhoto();
+    this.select(editing && remote.buttons.length ? Math.min(selected, remote.buttons.length - 1) : -1);
     this.layout();
+  }
+
+  showPhoto() {
+    photo.src = this.remote.photo ? `data:image/jpeg;base64,${this.remote.photo}`
+      : `api/remotes/${this.remote.id}/image?v=${this.remote.revision}`;
   }
 
   get key() {
@@ -107,11 +119,14 @@ export class Pad {
     if (this.editing) this.onSelection(this.key);
   }
 
-  arm(enabled) {
-    if (enabled && this.remote.buttons.length >= 250) {
+  arm(enabled, grid = null) {
+    if (enabled && this.remote.buttons.length + (grid ? grid.rows * grid.cols : 1) > 250) {
       return notify("Limite di 250 tasti per telecomando.", true);
     }
     this.armed = enabled;
+    this.grid = grid;
+    $("#draw-hint").textContent = grid ? `Trascina per disegnare la griglia ${grid.rows} × ${grid.cols}`
+      : "Tocca un tasto o disegna un riquadro";
     view.classList.toggle("drawing", enabled);
     $("#add-key").setAttribute("aria-pressed", enabled);
     $("#draw-hint").hidden = !enabled;
@@ -163,7 +178,7 @@ export class Pad {
     if (!this.editing) {
       this.held = false;
       if (el && this.remote.buttons[index].repeat && this.remote.buttons[index].code) {
-        const interval = repeatInterval(this.remote.buttons[index].code);
+        const interval = repeatInterval(this.remote.buttons[index]);
         el.setPointerCapture(event.pointerId);
         this.hold = setTimeout(() => {
           this.held = true;
@@ -182,7 +197,7 @@ export class Pad {
       const w = Math.min(.25, 42 / stage.offsetWidth);
       const h = Math.min(.2, 36 / stage.offsetHeight);
       const key = {
-        x: clamp(start.x - w / 2, 0, 1 - w), y: clamp(start.y - h / 2, 0, 1 - h),
+        id: newId(), x: clamp(start.x - w / 2, 0, 1 - w), y: clamp(start.y - h / 2, 0, 1 - h),
         w, h, name: `Tasto ${index + 1}`, shape: "rect", opacity: 0, repeat: false, code: null,
       };
       keys.push(key);
@@ -226,6 +241,20 @@ export class Pad {
     } else {
       key.x = clamp(initial.x + dx, 0, 1 - key.w);
       key.y = clamp(initial.y + dy, 0, 1 - key.h);
+      if ($("#snap").checked && !event.altKey && (dx || dy)) {
+        for (const [pos, size, pixels] of [["x", "w", stage.offsetWidth], ["y", "h", stage.offsetHeight]]) {
+          let closest = 5 / pixels;
+          const center = key[pos] + key[size] / 2;
+          for (const other of this.remote.buttons) {
+            if (other === key) continue;
+            const target = other[pos] + other[size] / 2;
+            if (Math.abs(target - center) < closest) {
+              closest = Math.abs(target - center);
+              key[pos] = clamp(target - key[size] / 2, 0, 1 - key[size]);
+            }
+          }
+        }
+      }
     }
     position(layer.children[g.index], key);
   }
@@ -238,6 +267,21 @@ export class Pad {
     if (cancelled) {
       if (g.creating) this.remote.buttons.pop();
       else this.remote.buttons[g.index] = g.initial;
+    } else if (g.creating && this.grid) {
+      const { rows, cols } = this.grid;
+      const keys = this.remote.buttons;
+      const rect = keys.pop();
+      const w = rect.w / cols, h = rect.h / rows;
+      if (w * stage.offsetWidth < 10 || h * stage.offsetHeight < 10) {
+        cancelled = true;
+        notify("Trascina su un’area più ampia o aumenta lo zoom per creare la griglia.", true);
+      } else {
+        for (let i = 0; i < rows * cols; i++) {
+          keys.push({ ...rect, id: newId(), name: `Tasto ${keys.length + 1}`,
+            x: rect.x + (i % cols + .06) * w, y: rect.y + (Math.floor(i / cols) + .06) * h,
+            w: w * .88, h: h * .88 });
+        }
+      }
     }
     this.gesture = null;
     this.select(cancelled ? this.selected : g.index);
@@ -257,7 +301,7 @@ export class Pad {
     setTimeout(() => el.classList.remove("flash"), 150);
     navigator.vibrate?.(16);
     try {
-      await transmit(this.remote.device, key.code);
+      await transmit(this.remote.device, key);
     } catch (error) {
       this.stopHold();
       notify(error.message, true);

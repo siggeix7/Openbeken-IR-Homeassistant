@@ -2,6 +2,8 @@
 
 Trasforma una foto in un telecomando utilizzabile dall'app di Home Assistant. Disegna le aree cliccabili, apprendi ogni tasto con il ricevitore OpenBeken e tocca la foto per inviare i comandi via MQTT. Puoi creare più telecomandi e assegnarli a dispositivi IR diversi.
 
+Con la **0.3.0** puoi pubblicare i tasti e le macro come pulsanti di Home Assistant, riunire i preferiti di più telecomandi e trasferire la libreria da un’installazione all’altra.
+
 [![Aggiungi il repository a Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsiggeix7%2FOpenbeken-IR-Homeassistant)
 
 | Posiziona i tasti | Apprendi il codice | Usa il telecomando |
@@ -9,6 +11,14 @@ Trasforma una foto in un telecomando utilizzabile dall'app di Home Assistant. Di
 | ![Editor](docs/editor.png) | ![Apprendimento](docs/apprendimento.png) | ![Telecomando](docs/telecomando.png) |
 
 Schermate dell'app con telecomando e segnali di esempio.
+
+## Funzioni
+
+- **Editor:** rotazione, ritaglio e sostituzione della foto, griglie di tasti, allineamento, etichette e colori, annulla/ripristina e recupero delle bozze.
+- **Apprendimento:** registrazione singola o verifica su tre pressioni, confronto con comandi già salvati e programmazione in sequenza. Monitor IR e regolazione di pause e ripetizioni.
+- **Universale e macro:** cerca un tasto in tutti i telecomandi, aggiungilo ai preferiti o componi una sequenza con attese.
+- **Home Assistant:** abilita **Crea pulsante in Home Assistant** su un tasto o su una macro. Con MQTT Discovery puoi usarlo direttamente in una plancia o con l’azione `button.press`.
+- **Archivio:** condividi un singolo telecomando o scarica il backup della libreria in formato ZIP.
 
 ## Installazione
 
@@ -24,6 +34,8 @@ Per **Home Assistant OS** su `amd64` o `aarch64`, con broker MQTT e un dispositi
 5. Seleziona **Crea telecomando**, carica una foto e prova ad associare un tasto come **Volume +**.
 
 Il broker fornito da Home Assistant è rilevato automaticamente. Per un broker esterno usa la scheda **Configurazione** dell'app. L'editor non richiede YAML, HACS o automazioni per i singoli tasti.
+
+**Aggiornamento:** usa **Impostazioni → App → OpenBeken IR Remote → Aggiorna**. L’app aggiorna i tasti esistenti al primo avvio, conservando foto, codici e dispositivi.
 
 **[Guida completa: configurazione, apprendimento, compatibilità e diagnosi](openbeken_ir_remote/DOCS.md)**
 

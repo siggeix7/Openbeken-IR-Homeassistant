@@ -2,6 +2,7 @@
 
 import re
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import (
     BaseModel,
@@ -16,6 +17,11 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Topic = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$")]
 Position = Annotated[float, Field(ge=0, le=1)]
 Size = Annotated[float, Field(gt=0, le=1)]
+Id = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+
+
+def new_id():
+    return uuid4().hex
 
 
 class Device(BaseModel):
@@ -35,9 +41,9 @@ class Code(BaseModel):
     command: int = Field(ge=0, le=65535)
     bits: int = Field(ge=1, le=64)
 
-    def payload(self) -> str:
+    def payload(self, repeats=0) -> str:
         # drv_ir.cpp parses *all* numeric fields in base 16, including bit count.
-        return f"{self.protocol}-{self.address:X}-{self.command:X}-0-{self.bits:X}"
+        return f"{self.protocol}-{self.address:X}-{self.command:X}-{repeats:X}-{self.bits:X}"
 
 
 RECEIVED = re.compile(
@@ -95,11 +101,33 @@ class RawCode(BaseModel):
         return sum(map(abs, self.timings))
 
 
-class Transmission(Device):
+class Playback(BaseModel):
+    repeats: StrictInt = Field(default=0, ge=0, le=4)
+    gap_ms: float | None = Field(default=None, ge=8, le=200)
+
+    def adjusted(self, code):
+        if not isinstance(code, RawCode):
+            return code
+        if not self.repeats and self.gap_ms is None:
+            return code
+        gap = -round((self.gap_ms or 40) * 20) * 50
+        timings = [gap if self.gap_ms and t <= -8000 else t for t in code.timings]
+        # Keep the original recording. Build and validate the actual packet,
+        # including a silent interval between each additional copy.
+        return RawCode(modulation=code.modulation, timings=timings + ([gap] + timings) * self.repeats)
+
+
+class Transmission(Device, Playback):
     code: Code | RawCode
 
+    @model_validator(mode="after")
+    def validate_packet(self):
+        self.adjusted(self.code)
+        return self
 
-class Button(BaseModel):
+
+class Button(Playback):
+    id: Id = Field(default_factory=new_id)
     name: Name
     x: Position
     y: Position
@@ -107,6 +135,10 @@ class Button(BaseModel):
     h: Size
     shape: Literal["rect", "ellipse"] = "rect"
     opacity: Position = 0
+    color: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] = "#5a46f0"
+    show_label: bool = False
+    favorite: bool = False
+    expose: bool = False
     repeat: bool = False
     code: Code | RawCode | None = None
 
@@ -114,6 +146,7 @@ class Button(BaseModel):
     def inside_image(self):
         if self.x + self.w > 1.000001 or self.y + self.h > 1.000001:
             raise ValueError("Tasto fuori dall'immagine")
+        self.adjusted(self.code)
         return self
 
 
@@ -122,3 +155,32 @@ class Remote(Device):
     name: Name
     revision: int = Field(ge=1)
     buttons: list[Button] = Field(max_length=250)
+
+    @model_validator(mode="after")
+    def distinct_ids(self):
+        if len({button.id for button in self.buttons}) != len(self.buttons):
+            raise ValueError("Identificativo tasto duplicato.")
+        return self
+
+
+class RemoteEdit(Remote):
+    photo: str | None = Field(default=None, max_length=23_000_000)
+
+
+class Step(BaseModel):
+    remote_id: Id
+    button_id: Id
+    delay_ms: StrictInt = Field(default=0, ge=0, le=10000)
+
+
+class Macro(BaseModel):
+    name: Name
+    revision: int = Field(default=1, ge=1)
+    steps: list[Step] = Field(min_length=1, max_length=30)
+    expose: bool = False
+
+    @model_validator(mode="after")
+    def bounded_delay(self):
+        if sum(step.delay_ms for step in self.steps) > 30000:
+            raise ValueError("Le attese della macro superano 30 secondi.")
+        return self
