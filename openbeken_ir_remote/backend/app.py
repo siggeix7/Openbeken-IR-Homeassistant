@@ -19,11 +19,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from . import archives, images
-from .models import Device, Id, Macro, Name, RemoteEdit, Topic, Transmission
+from .models import Device, Id, Macro, Name, Remote, RemoteEdit, Topic, Transmission
 from .mqtt import LEARN_SECONDS, Broker
 from .store import Store
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+VERSION = "0.4.0"
 
 
 class IngressOnly:
@@ -73,6 +74,10 @@ def create_app(directory: Path, peer: str):
         return {"mqtt": broker.client is not None, "reason": broker.reason, "devices": broker.devices,
                 "macro": broker.runner.status, "discovery_error": broker.discovery.error}
 
+    @app.get("/api/diagnostics")
+    async def diagnostics():
+        return {"version": VERSION, "activity": list(broker.activity)}
+
     def require_idle():
         if broker.waiting or broker.runner.task:
             raise HTTPException(409, "Termina prima la macro o l’apprendimento in corso.")
@@ -92,8 +97,19 @@ def create_app(directory: Path, peer: str):
             await broker.start(store.devices())
 
     @app.get("/api/remotes")
-    async def remotes():
-        return store.remotes()
+    async def remotes(summary: bool = False):
+        return store.remotes(summary=summary)
+
+    @app.get("/api/remotes/{uid}")
+    async def remote(uid: Id):
+        found = store.remotes(uid)
+        if not found:
+            raise HTTPException(404, "Telecomando non trovato.")
+        return found[0]
+
+    @app.post("/api/virtual", status_code=201)
+    async def create_virtual(remote: Remote):
+        return {"id": store.create_virtual(remote)}
 
     async def upload(request: Request):
         from_url = request.headers.get("content-type", "").startswith("text/plain")

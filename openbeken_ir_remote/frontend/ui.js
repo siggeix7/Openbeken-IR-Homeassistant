@@ -29,7 +29,7 @@ const toast = $("#toast");
 let timer;
 export function notify(message, error = false) {
   const open = [...document.querySelectorAll("dialog[open]")];
-  (open.at(-1) || document.body).append(toast);
+  (open.at(-1) || document.fullscreenElement || document.body).append(toast);
   toast.textContent = message;
   toast.classList.toggle("error", error);
   toast.hidden = false;
@@ -37,16 +37,23 @@ export function notify(message, error = false) {
   timer = setTimeout(() => { toast.hidden = true; }, error ? 4800 : 2400);
 }
 
-export function confirmAction(question, consequence, action = "Elimina") {
+export function chooseAction(question, consequence, action, drafts = false) {
   const dialog = $("#confirmation");
   $("#question").textContent = question;
   $("#consequence").textContent = consequence;
   $("#yes").textContent = action;
+  $("#yes").className = ["Riprendi", "Invia"].includes(action) ? "primary" : "danger";
+  $("#confirmation [value=cancel]").textContent = drafts ? "Più tardi" : "Annulla";
+  $("#confirmation [value=discard]").hidden = !drafts;
   dialog.returnValue = "";
   dialog.showModal();
   return new Promise(resolve => {
-    dialog.onclose = () => resolve(dialog.returnValue === "yes");
+    dialog.onclose = () => resolve(dialog.returnValue);
   });
+}
+
+export async function confirmAction(question, consequence, action = "Elimina") {
+  return await chooseAction(question, consequence, action) === "yes";
 }
 
 export async function api(path, method = "GET", data = null) {
@@ -109,4 +116,99 @@ export function repeatInterval(key) {
 export async function transmit(device, { code, gap_ms = null, repeats = 0 }, test = false) {
   await api("send", "POST", { device, code, gap_ms, repeats });
   if (test) notify("Comando inviato a MQTT");
+}
+
+// One gesture at a time, including when a second finger starts a pinch on the photo.
+let active, sending = false, feedbackTimer;
+export function stopHold() {
+  clearTimeout(active?.timer);
+  active = null;
+}
+window.addEventListener("blur", stopHold);
+document.addEventListener("visibilitychange", stopHold);
+document.addEventListener("pointerdown", stopHold, true);
+
+export function bindKey(el, remote, key, vibration) {
+  el.classList.add("pressable");
+  el.oncontextmenu = event => event.preventDefault();
+  async function press() {
+    if (!key.code) return notify("Tasto da programmare. Apri Modifica e scegli Apprendi.");
+    if (sending) return;
+    sending = true;
+    try {
+      if (key.confirm && !await confirmAction("Inviare il comando?", `${remote.name} · ${key.name}`, "Invia")) return;
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 160);
+      if (vibration) navigator.vibrate?.(vibration);
+      await transmit(remote.device, key);
+      if (el.closest("#workspace")) {
+        const info = $("#sent");
+        info.hidden = false;
+        info.textContent = `${key.alias || key.name} · inviato a MQTT`;
+        clearTimeout(feedbackTimer);
+        feedbackTimer = setTimeout(() => { info.hidden = true; }, 1200);
+      }
+    } catch (error) {
+      stopHold();
+      notify(error.message, true);
+    } finally {
+      sending = false;
+    }
+  }
+  function inside(e) {
+    const b = el.getBoundingClientRect();
+    return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+  }
+  el.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    el.setPointerCapture(e.pointerId);
+    const gesture = active = { id: e.pointerId, el, x: e.clientX, y: e.clientY };
+    if (!key.repeat || key.confirm || !key.code) return;
+    const interval = repeatInterval(key);
+    function tick() {
+      if (active !== gesture || !el.getClientRects().length) return stopHold();
+      gesture.repeated = true;
+      gesture.timer = setTimeout(tick, interval);
+      press();
+    }
+    gesture.timer = setTimeout(tick, 400);
+  };
+  el.onpointermove = e => {
+    if (active?.id !== e.pointerId || active.el !== el) return;
+    if (!inside(e) || Math.hypot(active.x - e.clientX, active.y - e.clientY) > 12) stopHold();
+  };
+  el.onpointercancel = el.onlostpointercapture = e => {
+    if (active?.id === e.pointerId && active.el === el) stopHold();
+  };
+  el.onpointerup = e => {
+    if (active?.id !== e.pointerId || active.el !== el) return;
+    const once = !active.repeated && inside(e);
+    stopHold();
+    if (once) press();
+  };
+  el.onclick = e => { if (!e.detail) press(); }; // Keyboard and assistive technology
+}
+
+// Pointer events also work in the Home Assistant mobile WebView (no HTML5 drag API needed).
+export function dragHandle(handle, target, selector, move) {
+  handle.classList.add("handle");
+  handle.onpointerdown = event => {
+    if (!event.isPrimary || event.button) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    let over;
+    target.classList.add("dragging");
+    handle.onpointermove = e => {
+      const next = document.elementFromPoint(e.clientX, e.clientY)?.closest(selector);
+      over?.classList.remove("drop-target");
+      over = next !== target ? next : null;
+      over?.classList.add("drop-target");
+    };
+    handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = e => {
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = null;
+      target.classList.remove("dragging");
+      over?.classList.remove("drop-target");
+      if (over && e.type === "pointerup") move(over);
+    };
+  };
 }

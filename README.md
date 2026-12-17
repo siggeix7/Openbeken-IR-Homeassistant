@@ -1,12 +1,14 @@
 # OpenBeken IR Remote
 
-Trasforma una foto in un telecomando utilizzabile dall'app di Home Assistant. Disegna le aree cliccabili, apprendi ogni tasto con il ricevitore OpenBeken e tocca la foto per inviare i comandi via MQTT. Puoi creare più telecomandi e assegnarli a dispositivi IR diversi.
+Crea telecomandi a infrarossi da usare nell'app di Home Assistant. Parti da una foto o da un modello, apprendi i tasti con OpenBeken e invia i comandi via MQTT.
 
-Con la **0.3.0** puoi pubblicare i tasti e le macro come pulsanti di Home Assistant, riunire i preferiti di più telecomandi e trasferire la libreria da un’installazione all’altra.
+Con la **0.4.0** puoi passare da **Foto** a **Comandi** per avere tasti grandi anche sul telefono. Le due viste usano gli stessi codici: puoi provarle subito sui telecomandi che hai già configurato.
 
 [![Aggiungi il repository a Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsiggeix7%2FOpenbeken-IR-Homeassistant)
 
-| Posiziona i tasti | Apprendi il codice | Usa il telecomando |
+![Vista Comandi su desktop con telecomandi e preferiti a fianco](docs/comandi.png)
+
+| Posiziona i tasti | Apprendi il codice | Usa i comandi |
 |:---:|:---:|:---:|
 | ![Editor](docs/editor.png) | ![Apprendimento](docs/apprendimento.png) | ![Telecomando](docs/telecomando.png) |
 
@@ -14,7 +16,9 @@ Schermate dell'app con telecomando e segnali di esempio.
 
 ## Funzioni
 
-- **Editor:** rotazione, ritaglio e sostituzione della foto, griglie di tasti, allineamento, etichette e colori, annulla/ripristina e recupero delle bozze.
+- **Telecomandi virtuali:** televisore, amplificatore, climatizzatore, impianto stereo e modello personalizzato. Scegli gruppi, ordine, dimensioni, icone e colori.
+- **Libreria:** ricerca, stanze e categorie, preferiti, telecomandi fissati e recenti. Tema chiaro, scuro o automatico e modalità semplificata o tablet a parete.
+- **Editor:** riconoscimento locale sperimentale dei tasti, zoom a due dita, lente e guide, ritaglio e rotazione, griglie, selezione multipla, annulla/ripristina e bozze.
 - **Apprendimento:** registrazione singola o verifica su tre pressioni, confronto con comandi già salvati e programmazione in sequenza. Monitor IR e regolazione di pause e ripetizioni.
 - **Universale e macro:** cerca un tasto in tutti i telecomandi, aggiungilo ai preferiti o componi una sequenza con attese.
 - **Home Assistant:** abilita **Crea pulsante in Home Assistant** su un tasto o su una macro. Con MQTT Discovery puoi usarlo direttamente in una plancia o con l’azione `button.press`.
@@ -31,7 +35,7 @@ Per **Home Assistant OS** su `amd64` o `aarch64`, con broker MQTT e un dispositi
 2. Scegli **OpenBeken IR Remote** e premi **Installa**. Home Assistant costruirà l'immagine Docker localmente: la prima installazione può richiedere alcuni minuti.
 3. Premi **Avvia**, abilita **Mostra nella barra laterale** e apri **Telecomandi IR**.
 4. Verifica il broker e il topic (`IR-01` predefinito). In OpenBeken usa **`IR_Proxy`** per registrare gli impulsi anche se il protocollo è sconosciuto, oppure **`IR` con flag 14** per i codici decodificati. [Come scegliere e attivare il driver](openbeken_ir_remote/DOCS.md#1-collega-openbeken).
-5. Seleziona **Crea telecomando**, carica una foto e prova ad associare un tasto come **Volume +**.
+5. Seleziona **Crea telecomando**, carica una foto o scegli un modello e prova ad associare un tasto come **Volume +**.
 
 Il broker fornito da Home Assistant è rilevato automaticamente. Per un broker esterno usa la scheda **Configurazione** dell'app. L'editor non richiede YAML, HACS o automazioni per i singoli tasti.
 

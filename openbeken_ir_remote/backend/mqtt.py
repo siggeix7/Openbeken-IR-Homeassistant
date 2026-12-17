@@ -3,9 +3,10 @@ import json
 import logging
 import os
 import ssl
+from collections import deque
 from contextlib import suppress
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from urllib.request import ProxyHandler, Request, build_opener
 
 import aiomqtt
@@ -108,6 +109,7 @@ class Broker:
         self.busy_until = {}
         self.reason = "Connessione in corso…"
         self.monitors = set()
+        self.activity = deque(maxlen=20)
         self.discovery = self.runner = None
 
     def attach(self, store):
@@ -115,6 +117,7 @@ class Broker:
         self.discovery = Discovery(store, self)
 
     def report(self, direction, device, detail, code=None):
+        self.activity.appendleft({"time": time(), "direction": direction, "device": device, "detail": detail})
         for queue in self.monitors:
             if queue.full():
                 queue.get_nowait()
@@ -221,6 +224,8 @@ class Broker:
                             code.model_dump() if code else None)
             except ValueError:
                 self.report("RX", device, f"{field} · Segnale non riproducibile")
+        else:
+            self.report("RX", device, field)
         capture = self.waiting.get(device)
         if not capture or capture.result.done():
             return

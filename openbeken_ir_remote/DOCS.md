@@ -1,6 +1,6 @@
 # Guida a OpenBeken IR Remote
 
-**Aggiornamento alla 0.3.0:** aggiorna l’app dalla sua scheda in Home Assistant. Al primo avvio i tasti ricevono identificativi stabili per macro ed entità. Non occorre ricreare i telecomandi. La pubblicazione in Home Assistant è facoltativa.
+**Aggiornamento alla 0.4.0:** apri **Impostazioni → App → OpenBeken IR Remote → Aggiorna**. Al primo avvio l’app mantiene i telecomandi e i tasti già configurati. Apri un telecomando esistente e tocca **Comandi** per provare i pulsanti grandi. Puoi tornare a **Foto** in qualsiasi momento, senza ripetere l’apprendimento.
 
 ## 1. Collega OpenBeken
 
@@ -50,20 +50,31 @@ Per ogni dispositivo l'app si iscrive a `<topic>/connected` e ai topic di ricezi
 ## 2. Crea un telecomando
 
 1. Premi **Crea telecomando** o **+ Nuovo**. Scrivi il nome e scegli il dispositivo IR che riprodurrà i comandi.
-2. Scegli **Galleria**, **Fotocamera** o **Link**. Per un link usa l'indirizzo HTTPS pubblico dell'immagine, non la pagina che la contiene. Sono supportati JPEG, PNG, WebP, HEIC e AVIF fino a 16 MB e 50 megapixel. Una foto frontale, ritagliata vicino ai bordi del telecomando, rende più facile toccare i tasti.
+2. Scegli il tipo. **Senza foto**: scegli **Televisore**, **Amplificatore**, **Climatizzatore**, **Impianto stereo** o **Personalizzato**. Premi **Crea e posiziona i tasti**, poi seleziona un tasto o aggiungilo con **+ Tasto**. I modelli propongono i pulsanti; i codici vanno appresi dal telecomando originale. Passa al punto 3 della guida, **Impara e prova il primo tasto**.
+   **Con fotografia**: scegli **Galleria**, **Fotocamera** o **Link**. Per un link usa l'indirizzo HTTPS pubblico dell'immagine, non la pagina che la contiene. Sono supportati JPEG, PNG, WebP, HEIC e AVIF fino a 16 MB e 50 megapixel. Una foto frontale, ritagliata vicino ai bordi del telecomando, rende più facile toccare i tasti.
 3. Premi **Crea e posiziona i tasti**. La foto viene copiata nell'app.
 4. Premi **+ Tasto**, poi tocca la foto oppure trascina per disegnare un riquadro. Spostalo dal centro e ridimensionalo dagli angoli. Usa `+` e `−` per lo zoom, la percentuale per adattare di nuovo l'immagine.
 5. Tocca il pulsante con i cursori accanto al tasto selezionato per impostare nome, forma, colore, opacità, etichetta visibile e ripetizione. Con **Duplica** crei un'area delle stesse dimensioni senza copiare il comando IR.
+
+### Vista Comandi
+
+I tasti di **Foto** e **Comandi** sono gli stessi. Su un telecomando fotografico aggiungi i tasti sulla foto e poi disponili nella vista Comandi. Un telecomando virtuale ha solo la vista Comandi. I tasti senza codice hanno il bordo tratteggiato.
+
+- In **Modifica → Comandi**, tocca un tasto e poi i cursori accanto al nome. Apri **Vista Comandi · icona e disposizione**. Puoi scegliere un’icona, un nome breve e il gruppo, ad esempio **Volume**, **Sorgenti** o **Riproduzione**. Se lasci il gruppo vuoto, l’app prova a riconoscerlo dal nome del tasto.
+- Ogni gruppo ha tre colonne. Imposta la colonna iniziale, la larghezza e l’altezza o lascia che i pulsanti si dispongano automaticamente. I gruppi seguono l’ordine del loro primo tasto. Sposta un tasto trascinando i sei puntini su un altro, anche di un altro gruppo, oppure usa **Ordine del tasto**. L’ordine vale anche per l’apprendimento sequenziale.
+- L’occhio nell’editor apre **Anteprima**: i tasti programmati inviano comandi reali. Con **Fine anteprima** torni alla modifica. Premi **Salva** per confermare.
 
 ### Strumenti dell’editor
 
 L’icona con quattro quadrati accanto a **+ Tasto** apre gli strumenti.
 
 - **Ritaglia, ruota o sostituisci foto:** trascina il rettangolo di ritaglio sull’anteprima. Le linee verdi indicano le aree da mantenere. La rotazione e il ritaglio trasformano anche le coordinate dei tasti. Sostituendo la foto le aree mantengono le stesse proporzioni: ricontrollale prima di salvare.
+- **Rileva tasti · sperimentale:** l’analisi nel browser cerca contorni in contrasto con lo sfondo. Funziona meglio su una foto frontale, nitida e ben illuminata. Regola la sensibilità, poi tocca le proposte per escludere o reincludere riquadri. **Aggiungi** inserisce le aree selezionate accanto a quelle già disegnate. Correggile nell’editor e assegna nomi e codici. Puoi annullare l’intera aggiunta con una sola freccia.
 - **Crea griglia di tasti:** scegli righe e colonne, premi **Disegna sulla foto** e trascina sull’intera zona da coprire. Per tasti piccoli aumenta prima lo zoom. Massimo 250 tasti per telecomando.
-- **Allineamento:** mentre sposti un tasto il centro si aggancia a quelli vicini. Disabilita l’opzione o tieni premuto Alt per posizionarlo liberamente. **Allinea e distribuisci i tasti** permette di scegliere una riga o colonna e regolarizzare le distanze.
-- Le frecce in alto annullano e ripristinano fino a 30 modifiche. Sono disponibili anche Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z.
-- La bozza viene salvata in questo browser (IndexedDB). Dopo un’interruzione, riapri **Modifica** nello stesso browser per riprenderla, se la versione salvata è ancora la stessa. **Scarta** la elimina. **Salva** rende definitive le modifiche, comprese quelle alla foto, e le condivide con gli altri utenti.
+- **Posizionamento:** usa due dita per lo zoom, trascina una zona libera per spostare la foto ingrandita. Durante il posizionamento vedi una lente e guide per agganciare i centri dei tasti. Disabilita l’allineamento o tieni premuto Alt per spostare liberamente. I riquadri sovrapposti sono evidenziati in arancione. In **Opzioni tasto → Foto** puoi impostare le percentuali esatte e bloccare l’area.
+- **Selezione multipla e allineamento:** seleziona i tasti da bloccare, sbloccare o distribuire in riga o colonna. Con **Copia stile** nelle opzioni di un tasto puoi applicare lo stesso aspetto agli altri, singolarmente o in gruppo. I codici restano indipendenti.
+- Le frecce in alto annullano e ripristinano fino a 30 modifiche mantenendo lo zoom. Sono disponibili anche Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z.
+- La bozza viene salvata in questo browser (IndexedDB). Dopo un’interruzione, riapri **Modifica** nello stesso browser per riprenderla, se la versione salvata è ancora la stessa. **Più tardi** la conserva e rimanda la scelta. **Scarta** la elimina. **Salva** rende definitive le modifiche, comprese quelle alla foto, e le condivide con gli altri utenti.
 
 ## 3. Impara e prova il primo tasto
 
@@ -75,7 +86,9 @@ Per la prima prova scegli un tasto con un effetto facile da osservare, ad esempi
 4. Scegli **Usa codice** oppure **Riprova**. Ripeti per gli altri tasti e premi **Salva** in alto. Le modifiche ai tasti restano provvisorie fino a **Salva**.
 5. Tocca il tasto sulla foto. Per impostazione predefinita i riquadri sono invisibili. Il pulsante con l'occhio li rende visibili: verde per i tasti programmati, tratteggio per quelli da programmare.
 
-L'opzione **Ripeti tenendo premuto** invia più volte lo stesso comando finché tieni premuto. È utile per volume o canali. Non tutti i protocolli gestiscono la ripetizione allo stesso modo.
+L'opzione **Ripeti tenendo premuto** funziona in Foto, Comandi, Preferiti e Universale. La ripetizione si ferma al rilascio o se sposti il dito fuori dal tasto. È utile per volume o canali. Non tutti i protocolli gestiscono la ripetizione allo stesso modo.
+
+**Conferma prima dell’invio dall’interfaccia** disattiva la pressione prolungata e chiede conferma per il tasto o per la macro che lo contiene. Vale per i comandi avviati dall’interfaccia dell’app. I pulsanti MQTT e le automazioni di Home Assistant funzionano in autonomia.
 
 ### Verifica e regolazione
 
@@ -88,9 +101,9 @@ L'opzione **Ripeti tenendo premuto** invia più volte lo stesso comando finché 
 
 **Universale** raccoglie i tasti programmati. Cerca per nome del tasto o telecomando, poi tocca il nome per inviare il comando. La stella aggiunge o rimuove subito un preferito dalla schermata principale. Puoi scegliere i preferiti anche nelle opzioni dell’editor.
 
-Con **Nuova macro** assegna un nome, scegli il primo comando e aggiungi i successivi anche da altri telecomandi. Per esempio: accensione TV → attesa 2 s → selezione HDMI → luce soffusa. La freccia sposta un passo in alto. Ogni attesa precede il passo successivo. Sono consentiti fino a 30 passi, 10 secondi per attesa e 30 secondi complessivi di attese.
+Con **Nuova macro** assegna un nome, scegli il primo comando e aggiungi i successivi anche da altri telecomandi. Per esempio: accensione TV → attesa 2 s → selezione HDMI → luce soffusa. Trascina i sei puntini o usa la freccia per riordinare i passi. Ogni attesa precede il passo successivo. Sono consentiti fino a 30 passi, 10 secondi per attesa e 30 secondi complessivi di attese.
 
-Tocca la macro per eseguirla. L’app controlla prima tutti i dispositivi e rispetta il tempo minimo fra invii sullo stesso dispositivo. L’esecuzione prosegue anche chiudendo la pagina. **Interrompi** annulla i passi ancora da inviare. È possibile eseguire una macro alla volta. Se un tasto serve a una macro, modifica la macro prima di eliminarlo.
+Tocca la macro per eseguirla e segui la barra di avanzamento. L’app controlla prima tutti i dispositivi e rispetta il tempo minimo fra invii sullo stesso dispositivo. L’esecuzione prosegue anche chiudendo la pagina. **Interrompi** annulla i passi ancora da inviare. È possibile eseguire una macro alla volta. Se un tasto serve a una macro, modifica la macro prima di eliminarlo.
 
 ## 5. Pulsanti di Home Assistant
 
@@ -104,8 +117,10 @@ Per un broker con permessi personalizzati: l’app legge `homeassistant/status` 
 
 ## 6. Gestione, condivisione e backup
 
-- Usa **Modifica** per tornare all'editor e tocca il nome in alto per rinominare il telecomando o cambiare il dispositivo IR.
-- Dal menu `…` di ogni foto puoi modificare, duplicare o eliminare il telecomando. Un duplicato include anche i codici.
+- Usa **Modifica** (matita) per tornare all'editor e tocca il nome in alto per rinominare il telecomando, assegnare un nome breve, stanza, categoria, icona o cambiare il dispositivo IR. Premi **Applica → Salva**.
+- La libreria permette di cercare, filtrare, passare dalla griglia all’elenco e ordinare per nome, stanza o utilizzo recente. Trascina i sei puntini per l’ordine manuale. Dal menu `…` puoi fissare in alto, spostare, modificare, duplicare o eliminare il telecomando. Un duplicato include anche i codici.
+- La tavolozza in alto apre **Interfaccia**. Scegli tema, colore, vibrazione, ordine delle sezioni e apertura dell’ultimo telecomando all’avvio. Le frecce dei titoli chiudono e riaprono le sezioni. Su desktop la barra laterale permette di cambiare telecomando e usare i preferiti.
+- **Semplificata** nasconde gli strumenti di modifica. **Tablet a parete** ingrandisce i comandi e richiede al browser di tenere attivo lo schermo. Per tornare alla modalità completa apri la tavolozza dalla libreria. Schermo attivo, schermo intero e vibrazione dipendono dal dispositivo e dai permessi del browser. Tema, modalità, ordinamento, puntine e ultime viste sono locali al browser, esclusi dagli ZIP.
 - Prima di rimuovere un dispositivo da **Gestisci**, assegna i relativi telecomandi a un altro dispositivo.
 - I telecomandi sono condivisi fra gli utenti che accedono all'app tramite Home Assistant. Solo una sessione alla volta può apprendere sullo stesso ricevitore.
 - Foto, layout e codici sono in `/data/remotes.sqlite`, nei dati persistenti dell'app. Includi l'app nei backup di Home Assistant.
@@ -115,7 +130,9 @@ Per un broker con permessi personalizzati: l’app legge `homeassistant/status` 
 
 ## Diagnosi
 
-**Monitor IR:** nella libreria apri **Monitor IR** e scegli il dispositivo. Premi un tasto sul telecomando per vedere gli eventi RX o scegli un comando salvato e premi **Prova** per vedere il TX. Ogni messaggio RAW in ingresso è una singola trama; espandi le durate per ispezionarla. Un TX conferma la pubblicazione MQTT, non la ricezione fisica. Il monitor conserva gli ultimi 60 eventi solo mentre è aperto.
+**MQTT → Diagnostica e attività recenti** mostra versione, connessione e fino a 20 attività dall’avvio dell’app. Il riepilogo è conservato in memoria senza codici IR. Premi **Aggiorna** per rileggerlo.
+
+**Monitor IR:** nella libreria apri **Monitor IR** e scegli il dispositivo. Premi un tasto sul telecomando per vedere gli eventi RX o scegli un comando salvato e premi **Prova** per vedere il TX. Ogni messaggio RAW in ingresso è una singola trama; espandi le durate per vedere il grafico di impulsi e pause e i valori in microsecondi. Un TX conferma la pubblicazione MQTT, non la ricezione fisica. Il monitor conserva gli ultimi 60 eventi solo mentre è aperto.
 
 **Nessun segnale ricevuto:** in **Impostazioni → Dispositivi e servizi → MQTT → Configura** ascolta `IR-01/#` (sostituisci `IR-01` con il tuo topic) e premi il tasto fisico da 15–30 cm. Il messaggio `connected: online` conferma solo la connessione.
 

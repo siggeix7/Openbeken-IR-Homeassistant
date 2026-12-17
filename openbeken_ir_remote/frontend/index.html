@@ -8,6 +8,7 @@
   <title>OpenBeken IR Remote</title>
   <link rel="icon" href="static/brand.svg">
   <link rel="stylesheet" href="static/style.css">
+  <link rel="stylesheet" href="static/controls.css">
   <script type="module" src="static/main.js"></script>
 </head>
 <body>
@@ -20,6 +21,7 @@
           <i class="dot"></i><span>MQTT</span>
         </button>
         <button id="settings" class="icon" title="Gestisci dispositivi" aria-label="Gestisci dispositivi" data-icon="tune"></button>
+        <button id="preferences" class="icon" title="Personalizza interfaccia" aria-label="Personalizza interfaccia" data-icon="palette"></button>
       </div>
     </header>
     <div class="wrap collection">
@@ -32,34 +34,49 @@
         <button id="monitor" data-icon="pulse">Monitor IR</button>
         <button id="archive" data-icon="archive">Archivio</button>
       </nav>
-      <section id="favorites" hidden>
-        <h2>Preferiti</h2>
-        <div class="tile-grid" id="favorite-list"></div>
-      </section>
       <section id="empty" hidden>
         <div>
           <h1>Il tuo telecomando,<br><em>sul telefono.</em></h1>
-          <p>Carica una foto, posiziona i tasti e impara i comandi a infrarossi con OpenBeken.</p>
+          <p>Scegli un modello o carica una foto e impara i comandi a infrarossi con OpenBeken.</p>
           <button class="primary new-remote" data-icon="plus">Crea telecomando</button>
         </div>
         <img src="static/remote.svg" alt="">
       </section>
+      <div id="sections">
       <section id="gallery" hidden>
         <div class="row heading">
           <h1>Telecomandi</h1>
+          <button class="plain icon" id="view-list" data-icon="list" aria-label="Vista elenco" aria-pressed="false"></button>
           <button class="primary new-remote push" data-icon="plus">Nuovo</button>
         </div>
-        <div id="cards"></div>
+        <div class="section-body">
+          <div class="row filters">
+            <input id="search" type="search" placeholder="Cerca…" aria-label="Cerca telecomando per nome o stanza">
+            <select id="category" aria-label="Filtra per stanza o categoria"></select>
+            <select id="sort" aria-label="Ordina telecomandi">
+              <option value="custom">Ordine manuale</option><option value="recent">Usati di recente</option>
+              <option value="name">Nome</option><option value="room">Stanza</option>
+            </select>
+          </div>
+          <div id="cards"></div>
+          <p id="no-results" hidden>Nessun telecomando trovato. Modifica i filtri.</p>
+        </div>
+      </section>
+      <section id="favorites" hidden>
+        <div class="row heading"><h2>Preferiti</h2></div>
+        <div class="tile-grid section-body" id="favorite-list"></div>
       </section>
       <section id="macros" hidden>
         <div class="row heading">
           <h2>Macro</h2>
           <button id="new-macro" class="link push" data-icon="plus">Nuova macro</button>
         </div>
-        <div id="macro-list" class="tile-grid"></div>
-        <p id="macro-empty">Combina più tasti, anche di telecomandi diversi, in una sola azione.</p>
+        <div class="section-body">
+          <div id="macro-list" class="tile-grid"></div>
+          <p id="macro-empty">Combina più tasti, anche di telecomandi diversi, in una sola azione.</p>
+        </div>
         <div id="macro-status" class="row" role="status" hidden>
-          <span></span><button id="stop-macro" class="danger push">Interrompi</button>
+          <div><span></span><progress aria-label="Avanzamento macro"></progress></div><button id="stop-macro" class="danger push">Interrompi</button>
         </div>
       </section>
       <section id="hardware" hidden>
@@ -67,8 +84,9 @@
           <h2>Dispositivi IR</h2>
           <button id="manage" class="link push">Gestisci</button>
         </div>
-        <div id="devices"></div>
+        <div id="devices" class="section-body"></div>
       </section>
+      </div>
     </div>
   </main>
 
@@ -79,7 +97,12 @@
         <span><strong id="remote-name"></strong><small id="remote-status"></small></span>
         <span data-icon="edit" class="edit-only"></span>
       </button>
+      <div class="modes segmented">
+        <button id="commands-mode" data-icon="grid">Comandi</button>
+        <button id="photo-mode" data-icon="photo">Foto</button>
+      </div>
       <button id="edit" class="push play-only" data-icon="edit">Modifica</button>
+      <button id="end-preview" class="primary push" hidden>Fine anteprima</button>
       <div class="row push edit-only history">
         <button class="plain icon" id="undo" aria-label="Annulla modifica" data-icon="undo"></button>
         <button class="plain icon" id="redo" aria-label="Ripristina modifica" data-icon="redo"></button>
@@ -87,19 +110,30 @@
       </div>
     </header>
     <div class="work-body">
+      <aside class="rail play-only">
+        <h2>Telecomandi</h2>
+        <input type="search" id="rail-search" placeholder="Cerca per nome o stanza" aria-label="Cerca per nome o stanza">
+        <div id="switcher"></div>
+        <h3 id="rail-heading">Preferiti</h3>
+        <div id="rail-favorites"></div>
+      </aside>
       <section class="canvas">
+        <div id="board" hidden></div>
         <div id="viewport" tabindex="0" aria-label="Foto del telecomando">
           <div class="paper">
             <div id="stage">
               <img id="photo" alt="Foto del telecomando" draggable="false">
               <div id="buttons"></div>
+              <i class="guide" id="guide-x" hidden></i><i class="guide" id="guide-y" hidden></i>
             </div>
           </div>
         </div>
+        <canvas id="loupe" width="154" height="154" hidden></canvas>
         <div id="draw-hint" hidden>Tocca un tasto o disegna un riquadro</div>
         <div class="tools row">
           <button id="add-key" class="primary edit-only" data-icon="plus" aria-pressed="false">Tasto</button>
           <button id="editor-tools" class="icon edit-only" data-icon="grid" title="Strumenti editor" aria-label="Strumenti editor"></button>
+          <button id="preview-layout" class="icon edit-only" data-icon="eye" title="Anteprima" aria-label="Anteprima"></button>
           <button id="reveal" class="icon play-only" data-icon="eye" aria-label="Mostra tasti" title="Mostra tasti" aria-pressed="false"></button>
           <div class="segmented zoom">
             <button id="minus" class="icon" data-icon="minus" aria-label="Riduci"></button>
@@ -108,6 +142,7 @@
           </div>
           <button id="expand" class="icon" data-icon="expand" title="Schermo intero" aria-label="Schermo intero"></button>
         </div>
+        <div id="sent" class="play-only" hidden role="status"></div>
       </section>
       <aside class="inspector edit-only">
         <div class="inspector-title row"><h2>Tasti</h2><small id="count" class="push"></small></div>
@@ -127,6 +162,7 @@
           </div>
         </div>
         <p class="desktop-help">Usa <span data-icon="tune"></span> per rinominare, cambiare forma, duplicare o eliminare il tasto.</p>
+        <div id="key-list"></div>
       </aside>
     </div>
   </main>
@@ -139,7 +175,15 @@
       </div>
       <label>Nome<input id="new-name" type="text" placeholder="Es. TV soggiorno" maxlength="64" required autofocus></label>
       <label>Dispositivo IR<select id="new-device"></select></label>
-      <fieldset>
+      <label>Tipo di telecomando<select id="template">
+        <option value="">Con fotografia</option>
+        <optgroup label="Virtuale · senza foto">
+          <option value="tv">Televisore</option><option value="amp">Amplificatore</option>
+          <option value="climate">Climatizzatore</option><option value="stereo">Impianto stereo</option>
+          <option value="custom">Personalizzato</option>
+        </optgroup>
+      </select></label>
+      <fieldset id="photo-source">
         <legend>Foto del telecomando</legend>
         <div class="sources">
           <button type="button" id="gallery-button" data-icon="photo">Galleria</button>
@@ -155,7 +199,35 @@
         </div>
         <small>Foto verticale e ben ritagliata, fino a 16 MB.</small>
       </fieldset>
+      <small id="template-hint" hidden></small>
       <button class="primary wide" type="submit" data-icon="plus">Crea e posiziona i tasti</button>
+    </form>
+  </dialog>
+
+  <dialog id="prefs-dialog" aria-label="Personalizza interfaccia">
+    <div class="row heading">
+      <h2>Interfaccia</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button>
+    </div>
+    <form id="prefs-form">
+      <div class="row actions">
+        <label>Tema<select id="theme"><option value="auto">Automatico</option><option value="light">Chiaro</option><option value="dark">Scuro</option></select></label>
+        <label>Colore principale<input type="color" id="accent"></label>
+      </div>
+      <label>Modalità<select id="usage">
+        <option value="normal">Completa</option><option value="simple">Semplificata · solo uso</option>
+        <option value="wall">Tablet a parete · solo uso e schermo attivo</option>
+      </select></label>
+      <label class="row check"><input id="reopen" type="checkbox">Apri l’ultimo telecomando all’avvio</label>
+      <label>Vibrazione alla pressione<select id="haptic">
+        <option value="0">Disattivata</option><option value="16">Leggera</option>
+        <option value="35">Media</option><option value="65">Forte</option>
+      </select></label>
+      <small>Impostazioni locali a questo browser. Vibrazione e schermo attivo richiedono il supporto del dispositivo.</small>
+      <details>
+        <summary>Ordine delle sezioni</summary>
+        <div id="section-order" class="stack"></div>
+      </details>
+      <div class="row actions"><button type="button" data-close>Annulla</button><button class="primary">Applica</button></div>
     </form>
   </dialog>
 
@@ -165,6 +237,11 @@
       <button class="plain icon push" data-close data-icon="close" aria-label="Chiudi"></button>
     </div>
     <p id="mqtt-detail"></p>
+    <details id="diagnostics">
+      <summary>Diagnostica e attività recenti</summary>
+      <div class="stack"><div id="version"></div><button id="refresh-log">Aggiorna</button>
+      <div id="activity" class="scroll-list"></div></div>
+    </details>
     <div id="device-list"></div>
     <form id="device-form">
       <label for="topic">Topic MQTT di OpenBeken</label>
@@ -180,6 +257,10 @@
     <form id="remote-form">
       <h2 id="remote-dialog-title">Impostazioni telecomando</h2>
       <label>Nome<input id="rename" maxlength="64" required></label>
+      <label>Nome breve per la libreria<input id="remote-alias" maxlength="40"></label>
+      <label>Stanza<input id="room" list="rooms" maxlength="40" placeholder="Es. Soggiorno"></label>
+      <label>Categoria<input id="kind" list="categories" maxlength="40" placeholder="Es. Audio"></label>
+      <label>Icona<select id="remote-icon"></select></label>
       <label>Dispositivo IR<select id="assign"></select></label>
       <div class="row actions">
         <button type="button" data-close>Annulla</button>
@@ -194,6 +275,8 @@
       <button class="plain icon push" data-close data-icon="close" aria-label="Chiudi"></button>
     </div>
     <button class="wide" id="menu-edit" data-icon="edit">Modifica telecomando</button>
+    <button class="wide" id="pin" data-icon="pin"><span></span></button>
+    <div class="row actions" id="position-card"><button id="earlier">Sposta prima</button><button id="later">Sposta dopo</button></div>
     <button class="wide" id="duplicate" data-icon="copy">Duplica</button>
     <button class="wide" id="export" data-icon="share">Esporta e condividi</button>
     <button class="wide danger" id="remove" data-icon="trash">Elimina</button>
@@ -203,11 +286,31 @@
     <form id="key-form">
       <h2 id="key-title">Opzioni tasto</h2>
       <label>Nome<input id="key-name" maxlength="64" required></label>
+      <label>Nome breve (facoltativo)<input id="key-alias" maxlength="40"></label>
       <label class="row check"><input id="favorite" type="checkbox">Aggiungi ai preferiti</label>
       <label class="row check"><input id="expose" type="checkbox">Crea pulsante in Home Assistant</label>
-      <details open>
-      <summary>Aspetto ed etichetta</summary>
+      <label class="row check"><input id="confirm-send" type="checkbox">Conferma prima dell’invio dall’interfaccia</label>
+      <label class="row check"><input id="repeat" type="checkbox">Ripeti tenendo premuto</label>
+      <label class="row">Colore<input type="color" id="color"></label>
+      <details id="command-options">
+        <summary>Vista Comandi · icona e disposizione</summary>
+        <div class="stack">
+          <label>Icona<select id="command-icon"></select></label>
+          <label>Gruppo<input id="group" list="groups" maxlength="40" placeholder="Es. Sorgenti"></label>
+          <div class="row actions">
+            <label>Colonna<select id="column"><option value="0">Auto</option><option>1</option><option>2</option><option>3</option></select></label>
+            <label>Larghezza<select id="span"><option value="1">1 colonna</option><option value="2">2 colonne</option><option value="3">Tutta la riga</option></select></label>
+          </div>
+          <label class="row check"><input id="tall" type="checkbox">Altezza doppia</label>
+          <label>Ordine del tasto<input type="number" id="key-index" min="1" required></label>
+          <small>I gruppi seguono l’ordine del primo tasto. Puoi anche trascinare i tasti nella vista Comandi.</small>
+        </div>
+      </details>
+      <details id="photo-options">
+      <summary>Foto · posizione e aspetto</summary>
       <div class="stack">
+      <label class="row check"><input id="locked" type="checkbox">Blocca posizione e dimensioni sulla foto</label>
+      <div id="geometry"></div>
       <fieldset>
         <legend>Forma</legend>
         <div class="row actions">
@@ -218,16 +321,15 @@
       <label>Opacità in uso <output id="percentage"></output>
         <input type="range" id="opacity" min="0" max="100">
       </label>
-      <label class="row">Colore<input type="color" id="color"></label>
       <label class="row check"><input id="show-label" type="checkbox">Mostra nome sul tasto</label>
       </div></details>
-      <label class="row check"><input id="repeat" type="checkbox">Ripeti tenendo premuto</label>
       <div id="key-playback"></div>
+      <div class="row actions"><button type="button" id="copy-style">Copia stile</button><button type="button" id="paste-style" disabled>Incolla stile</button></div>
       <div class="row actions">
         <button type="button" id="copy-key" data-icon="copy">Duplica</button>
         <button type="button" id="remove-key" class="danger" data-icon="trash">Elimina</button>
       </div>
-      <div class="row actions">
+      <div class="row actions sticky">
         <button type="button" data-close>Annulla</button>
         <button class="primary" type="submit">Applica</button>
       </div>
@@ -266,8 +368,9 @@
     <div class="row heading"><h2>Strumenti</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button></div>
     <div class="stack">
       <button id="edit-photo" data-icon="photo">Ritaglia, ruota o sostituisci foto</button>
+      <button id="detect" data-icon="scan">Rileva tasti · sperimentale</button>
       <button id="start-sequence" data-icon="ir">Apprendi i tasti in sequenza</button>
-      <details>
+      <details class="on-photo">
         <summary>Crea griglia di tasti</summary>
         <form id="grid-form">
           <div class="row actions">
@@ -277,8 +380,9 @@
           <button class="primary">Disegna sulla foto</button>
         </form>
       </details>
-      <label class="row check"><input id="snap" type="checkbox" checked>Allinea automaticamente mentre sposto</label>
-      <button id="align">Allinea e distribuisci i tasti</button>
+      <label class="row check on-photo"><input id="snap" type="checkbox" checked>Allinea automaticamente mentre sposto</label>
+      <label class="row check on-photo"><input id="magnify" type="checkbox" checked>Lente durante il posizionamento</label>
+      <button id="align">Selezione multipla e allineamento</button>
       <details>
         <summary>Pulsanti Home Assistant</summary>
         <div class="stack">
@@ -291,14 +395,27 @@
   </dialog>
 
   <dialog id="align-dialog" aria-label="Allinea tasti">
-    <div class="row heading"><h2>Allinea tasti</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button></div>
+    <div class="row heading"><h2>Seleziona tasti</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button></div>
     <div class="stack">
-      <small>Seleziona almeno due tasti. Verranno distribuiti a intervalli regolari.</small>
+      <small>Seleziona i tasti per modificarli insieme. Per distribuirli a intervalli regolari scegline almeno due sbloccati.</small>
+      <label class="row check"><input type="checkbox" id="select-all">Seleziona tutti</label>
       <div class="stack scroll-list" id="align-keys"></div>
-      <div class="row actions"><button id="align-row">In riga</button><button id="align-col">In colonna</button></div>
+      <div class="row actions on-photo"><button id="align-row">In riga</button><button id="align-col">In colonna</button></div>
+      <div class="row actions on-photo"><button id="lock-keys">Blocca</button><button id="unlock-keys">Sblocca</button></div>
+      <button id="bulk-style">Incolla stile sui selezionati</button>
     </div>
   </dialog>
 
+  <dialog id="detect-dialog" aria-label="Rileva tasti">
+    <div class="row heading"><h2>Rileva tasti</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button></div>
+    <div class="stack">
+      <small>Analisi locale sperimentale. Tocca i riquadri per includerli o escluderli. Puoi correggere le aree nell’editor prima di salvare.</small>
+      <div id="candidates"><img alt="Anteprima delle aree rilevate"></div>
+      <label>Sensibilità<input type="range" min="1" max="9" value="7" id="sensitivity"></label>
+      <small id="detected" role="status"></small>
+      <div class="row actions"><button data-close>Annulla</button><button id="accept-areas" class="primary">Aggiungi</button></div>
+    </div>
+  </dialog>
   <dialog id="photo-dialog" aria-label="Modifica foto">
     <div class="row heading"><h2>Modifica foto</h2><button class="plain icon" data-close data-icon="close" aria-label="Chiudi"></button></div>
     <div class="stack">
@@ -373,9 +490,11 @@
     <p id="consequence"></p>
     <form method="dialog" class="row actions">
       <button value="cancel" autofocus>Annulla</button>
+      <button value="discard" class="danger" hidden>Scarta</button>
       <button id="yes" class="danger" value="yes">Elimina</button>
     </form>
   </dialog>
+  <datalist id="rooms"></datalist><datalist id="categories"></datalist><datalist id="groups"></datalist>
   <div id="toast" role="status" hidden></div>
 </body>
 </html>

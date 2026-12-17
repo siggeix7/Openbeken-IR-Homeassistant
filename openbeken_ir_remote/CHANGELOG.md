@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **Foto e Comandi:** passa dalla fotografia ai pulsanti grandi con gruppi, icone, nomi brevi, colori, ordine e dimensioni personalizzabili. Su desktop puoi cambiare telecomando e usare i preferiti dalla barra laterale.
+- **Telecomandi senza foto:** nuovi modelli per televisore, amplificatore, climatizzatore e impianto stereo, più un modello vuoto.
+- **Libreria:** ricerca, filtri per stanza e categoria, elenco o griglia, stato del dispositivo, puntine, ordinamento manuale o per utilizzo recente, sezioni richiudibili e riordinabili. All’apertura si scaricano solo i codici dei preferiti.
+- **Personalizzazione:** tema automatico, chiaro o scuro, colore, vibrazione, riapertura dell’ultimo telecomando, modalità semplificata e tablet a parete.
+- **Editor:** zoom a due dita, trascinamento, lente, guide magnetiche, coordinate precise, selezione multipla, blocco delle aree, copia stile, avvisi sulle sovrapposizioni e anteprima. Rilevamento sperimentale dei tasti nel browser con conferma delle aree proposte.
+- **Uso e diagnosi:** pressione prolungata anche in Universale e Preferiti, conferma facoltativa degli invii dall’interfaccia, riordino per trascinamento e avanzamento delle macro, grafico RAW e attività recenti.
+- **Correzioni:** «Più tardi» conserva la bozza, annulla/ripristina mantiene lo zoom, gli strumenti restano accessibili a schermo intero, la libreria conserva lo scorrimento e i dettagli del monitor rimangono aperti.
+- **Aggiornamento:** conserva telecomandi, foto, codici, dispositivi, macro e pubblicazioni esistenti. Puoi ripristinare i backup ZIP della 0.3.0.
+
 ## 0.3.0
 
 - **Apprendimento:** confronto facoltativo di tre pressioni con indicatore di coerenza, riconoscimento di codici simili, apprendimento sequenziale, regolazione delle pause RAW e delle ripetizioni. Il monitor IR mostra ricezione e invio MQTT in tempo reale.

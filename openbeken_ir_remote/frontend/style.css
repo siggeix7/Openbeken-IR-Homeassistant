@@ -19,8 +19,7 @@
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme=dark] {
     color-scheme: dark;
     --page: #131522;
     --paper: #1d2032;
@@ -33,7 +32,6 @@
     --danger: #ff9aab;
     --danger-bg: #442535;
     --green: #75e9c3;
-  }
 }
 * { box-sizing: border-box }
 [hidden], #workspace:not(.editing) .edit-only, .editing .play-only { display: none !important }
@@ -214,7 +212,7 @@ button[aria-pressed=true] { border-color: var(--accent); background: var(--wash)
 .desktop-help { font-size: 13px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line) }
 .desktop-help .glyph { width: 16px; height: 16px }
 #workspace.expanded { position: fixed; inset: 0; z-index: 3 }
-.expanded .pad-head, .expanded .inspector { display: none }
+.expanded:not(.editing, .previewing, .command-mode) .pad-head { display: none }
 .expanded .tools { background: transparent; border: 0; padding-top: 4px }
 .expanded .segmented { background: var(--paper) }
 

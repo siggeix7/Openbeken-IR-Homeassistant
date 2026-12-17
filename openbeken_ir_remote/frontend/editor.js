@@ -1,4 +1,9 @@
-import { $, api, notify, run } from "./ui.js";
+import { $, api, confirmAction, newId, notify, run } from "./ui.js";
+import { playback } from "./signals.js";
+import { groupFor, newButton } from "./commands.js";
+import { detectDialog } from "./detect.js";
+
+let clipboard;
 
 function canvas(width, height) {
   const image = document.createElement("canvas");
@@ -133,12 +138,31 @@ function alignDialog(pad) {
     const input = document.createElement("input");
     input.type = "checkbox";
     input.checked = index === pad.selected;
-    label.append(input, key.name);
+    label.append(input, `${key.name}${key.locked ? " · bloccato" : ""}`);
     return label;
   }));
+  const selected = () => pad.remote.buttons.filter((_, i) => list.children[i].firstChild.checked);
+  $("#select-all").checked = false;
+  $("#select-all").onchange = e => {
+    for (const label of list.children) label.firstChild.checked = e.target.checked;
+  };
+  $("#bulk-style").disabled = !clipboard;
+  for (const id of ["#lock-keys", "#unlock-keys", "#bulk-style"]) {
+    $(id).onclick = () => {
+      const keys = selected();
+      if (!keys.length) return notify("Seleziona almeno un tasto.");
+      for (const key of keys) {
+        if (id === "#bulk-style") Object.assign(key, clipboard);
+        else key.locked = id === "#lock-keys";
+      }
+      pad.select(pad.selected);
+      dialog.close();
+    };
+  }
   function arrange(pos, size, fixed, fixedSize) {
-    const keys = pad.remote.buttons.filter((_, i) => list.children[i].firstChild.checked);
+    const keys = selected();
     if (keys.length < 2) return notify("Seleziona almeno due tasti.", true);
+    if (keys.some(key => key.locked)) return notify("Deseleziona i tasti bloccati o sbloccali prima.", true);
     const center = (key, p, s) => key[p] + key[s] / 2;
     keys.sort((a, b) => center(a, pos, size) - center(b, pos, size));
     const first = center(keys[0], pos, size), last = center(keys.at(-1), pos, size);
@@ -165,9 +189,10 @@ export function editorTools(pad, sequence) {
   const dialog = $("#tools-dialog");
   $("#editor-tools").onclick = () => {
     pad.arm(false);
-    $("#align").disabled = pad.remote.buttons.length < 2;
+    $("#align").disabled = !pad.remote.buttons.length;
+    for (const el of document.querySelectorAll(".on-photo, #edit-photo, #detect")) el.hidden = pad.commands;
     $("#start-sequence").disabled = !pad.remote.buttons.some(k => !k.code);
-    $("#edit-photo").disabled = !$("#photo").complete || !$("#photo").naturalWidth;
+    $("#detect").disabled = $("#edit-photo").disabled = !$("#photo").complete || !$("#photo").naturalWidth;
     dialog.showModal();
   };
   $("#grid-form").onsubmit = event => {
@@ -176,6 +201,7 @@ export function editorTools(pad, sequence) {
     pad.arm(true, { rows: Number($("#grid-rows").value), cols: Number($("#grid-cols").value) });
   };
   $("#edit-photo").onclick = () => { dialog.close(); photoEditor(pad); };
+  $("#detect").onclick = () => { dialog.close(); detectDialog(pad); };
   $("#align").onclick = () => { dialog.close(); alignDialog(pad); };
   $("#start-sequence").onclick = () => { dialog.close(); sequence(); };
   for (const id of ["#expose-all", "#hide-all"]) {
@@ -186,4 +212,137 @@ export function editorTools(pad, sequence) {
       notify("Premi Salva per aggiornare Home Assistant.");
     };
   }
+}
+
+export function keyOptions(pad) {
+  const dialog = $("#key-dialog");
+  let readOptions, pending;
+  const geometry = { x: "Sinistra", y: "Alto", w: "Larghezza", h: "Altezza" };
+  const style = () => ({
+    color: $("#color").value, show_label: $("#show-label").checked,
+    shape: $("#rect").getAttribute("aria-pressed") === "true" ? "rect" : "ellipse",
+    opacity: Number($("#opacity").value) / 100, icon: $("#command-icon").value,
+    span: Number($("#span").value), tall: $("#tall").checked,
+  });
+  function shape(selected) {
+    for (const id of ["rect", "ellipse"]) $(`#${id}`).setAttribute("aria-pressed", selected === id);
+  }
+  function showStyle(key) {
+    $("#color").value = key.color || "#5a46f0";
+    $("#opacity").value = Math.round((key.opacity || 0) * 100);
+    $("#opacity").oninput();
+    $("#show-label").checked = !!key.show_label;
+    $("#command-icon").value = key.icon || "";
+    $("#span").value = key.span || 1;
+    $("#tall").checked = !!key.tall;
+    shape(key.shape || "rect");
+  }
+  $("#copy-style").onclick = () => {
+    // Width and column must stay compatible when pasting on multiple targets.
+    clipboard = style();
+    delete clipboard.span;
+    $("#paste-style").disabled = false;
+    notify("Stile copiato · forma, etichetta, colore, icona e altezza");
+  };
+  $("#paste-style").onclick = () => showStyle({ ...style(), ...clipboard });
+  $("#rect").onclick = () => shape("rect");
+  $("#ellipse").onclick = () => shape("ellipse");
+  $("#opacity").oninput = () => { $("#percentage").value = `${$("#opacity").value}%`; };
+  $("#locked").onchange = () => {
+    for (const input of document.querySelectorAll("#geometry input")) input.disabled = $("#locked").checked;
+  };
+  $("#confirm-send").onchange = () => {
+    $("#repeat").disabled = $("#confirm-send").checked;
+    if ($("#repeat").disabled) $("#repeat").checked = false;
+  };
+  $("#add-key").onclick = () => {
+    if (!pad.commands) return pad.arm(!pad.armed);
+    if (pad.remote.buttons.length >= 250) return notify("Limite di 250 tasti per telecomando.", true);
+    editKey(newButton(pad.remote.buttons.length));
+  };
+  $("#key-options").onclick = () => editKey();
+  function editKey(created = null) {
+    pending = created;
+    const key = pending || pad.key, keys = pad.remote.buttons;
+    $("#key-title").textContent = pending ? "Nuovo tasto" : "Opzioni tasto";
+    $("#copy-key").parentElement.hidden = !!pending;
+    $("#key-name").value = key.name;
+    $("#key-alias").value = key.alias || "";
+    $("#repeat").checked = !!key.repeat;
+    $("#confirm-send").checked = !!key.confirm;
+    $("#confirm-send").onchange();
+    $("#favorite").checked = !!key.favorite;
+    $("#expose").checked = !!key.expose;
+    $("#locked").checked = !!key.locked;
+    $("#command-options").open = pad.commands;
+    $("#photo-options").hidden = !!pad.remote.display.virtual;
+    $("#photo-options").open = !pad.commands;
+    $("#group").value = key.group || "";
+    $("#group").placeholder = `Automatico · ${groupFor(key)}`;
+    $("#groups").replaceChildren(...[...new Set(keys.map(groupFor))].map(s => new Option(s, s)));
+    $("#column").value = key.column || 0;
+    $("#key-index").max = keys.length + Number(!!pending);
+    $("#key-index").value = pending ? keys.length + 1 : pad.selected + 1;
+    $("#geometry").replaceChildren(...Object.entries(geometry).map(([field, text]) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "number";
+      input.required = true;
+      input.step = "any";
+      input.min = 0;
+      input.max = 100;
+      input.dataset.field = field;
+      input.defaultValue = String(Number((key[field] * 100).toFixed(4)));
+      label.append(text + " (%)", input);
+      return label;
+    }));
+    $("#locked").onchange();
+    readOptions = playback("#key-playback", key);
+    showStyle(key);
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  $("#key-form").onsubmit = event => {
+    event.preventDefault();
+    const name = $("#key-name").value.trim();
+    if (!name) return notify("Inserisci un nome.", true);
+    const key = { ...(pending || pad.key), ...style(), name, alias: $("#key-alias").value.trim(),
+      group: $("#group").value.trim(), column: Number($("#column").value),
+      favorite: $("#favorite").checked, expose: $("#expose").checked, repeat: $("#repeat").checked,
+      confirm: $("#confirm-send").checked, locked: $("#locked").checked };
+    if (key.column + key.span > 4) return notify("Riduci la larghezza o scegli una colonna precedente.", true);
+    for (const input of document.querySelectorAll("#geometry input")) {
+      if (!input.disabled && input.defaultValue !== input.value) key[input.dataset.field] = Number(input.value) / 100;
+    }
+    if (!key.w || !key.h || key.x + key.w > 1.000001 || key.y + key.h > 1.000001) {
+      return notify("Controlla dimensioni e posizione: il tasto deve rientrare nella foto.", true);
+    }
+    try { Object.assign(key, readOptions()); } catch (error) { return notify(error.message, true); }
+    const target = Number($("#key-index").value) - 1;
+    if (!pending) pad.remote.buttons.splice(pad.selected, 1);
+    pad.remote.buttons.splice(target, 0, key);
+    dialog.close();
+    pad.select(target);
+    if (pad.commands) pad.center();
+  };
+  $("#copy-key").onclick = () => {
+    const keys = pad.remote.buttons;
+    if (keys.length >= 250) return notify("Limite di 250 tasti per telecomando.", true);
+    const key = { ...pad.key, name: `Tasto ${keys.length + 1}`, id: newId(), alias: "", locked: false,
+      code: null, repeats: 0, gap_ms: null, favorite: false, expose: false };
+    const next = key.x + key.w + 0.01;
+    if (next + key.w <= 1) key.x = next;
+    else key.y = key.y + 2 * key.h < .99 ? key.y + key.h + .01 : Math.max(0, key.y - key.h - .01);
+    keys.push(key);
+    dialog.close();
+    pad.select(keys.length - 1);
+    pad.center();
+  };
+  $("#remove-key").onclick = async () => {
+    if (!await confirmAction("Elimina il tasto?", `Rimuovi “${pad.key.name}” e il relativo comando.`)) return;
+    const keys = pad.remote.buttons;
+    keys.splice(pad.selected, 1);
+    pad.select(Math.min(pad.selected, keys.length - 1));
+    dialog.close();
+  };
 }

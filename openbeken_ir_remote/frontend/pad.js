@@ -1,4 +1,6 @@
-import { $, icon, newId, notify, repeatInterval, transmit } from "./ui.js";
+import { $, bindKey, icon, newId, notify, stopHold } from "./ui.js";
+import { prefs, savePrefs } from "./preferences.js";
+import { newButton, renderBoard } from "./commands.js";
 
 const view = $("#workspace");
 const viewport = $("#viewport");
@@ -27,12 +29,14 @@ function keyElement(key, index, active) {
   if (key.show_label) {
     const label = document.createElement("span");
     label.className = "key-label";
-    label.textContent = key.name;
+    label.textContent = key.alias || key.name;
     el.append(label);
   }
   position(el, key);
+  if (key.locked) el.classList.add("locked");
   if (active) {
     el.classList.add("active");
+    if (key.locked) return el;
     for (const corner of ["nw", "ne", "sw", "se"]) {
       const handle = document.createElement("span");
       handle.dataset.corner = corner;
@@ -63,7 +67,9 @@ export class Pad {
       const visible = view.classList.toggle("revealed");
       $("#reveal").setAttribute("aria-pressed", visible);
     };
-    $("#add-key").onclick = () => this.arm(!this.armed);
+    $("#commands-mode").onclick = () => this.mode(true);
+    $("#photo-mode").onclick = () => this.mode(false);
+    this.navigation();
     stage.onpointerdown = event => this.down(event);
     stage.onpointermove = event => this.move(event);
     stage.onpointerup = event => this.up(event);
@@ -73,14 +79,8 @@ export class Pad {
       const el = event.target.closest(".key");
       if (!el) return;
       const index = Number(el.dataset.index);
-      if (this.editing) {
-        if (event.detail === 0) this.select(index);
-      } else if (event.detail === 0 || !this.held) {
-        this.press(index, el);
-      }
+      if (this.editing && event.detail === 0) this.select(index);
     };
-    document.addEventListener("visibilitychange", () => this.stopHold());
-    window.addEventListener("blur", () => this.stopHold());
     document.addEventListener("keydown", event => {
       if (event.key !== "Escape" || $("dialog[open]")) return;
       if (this.armed) this.arm(false);
@@ -89,23 +89,52 @@ export class Pad {
   }
 
   show(remote, editing, selected = 0) {
-    this.stopHold();
+    stopHold();
+    const same = remote.id === this.remote?.id;
     this.remote = remote;
     this.editing = editing;
-    this.level = 0;
+    if (!same) {
+      this.level = 0;
+      this.scale = 1;
+      $("#board").scrollTop = viewport.scrollLeft = viewport.scrollTop = 0;
+    }
     this.gesture = null;
-    this.held = false;
+    remote.display ||= {};
     view.classList.toggle("editing", editing);
+    view.classList.toggle("virtual", !!remote.display.virtual);
+    $("#remote-title").disabled = !editing;
     view.classList.remove("revealed");
     $("#reveal").setAttribute("aria-pressed", "false");
-    this.showPhoto();
-    this.select(editing && remote.buttons.length ? Math.min(selected, remote.buttons.length - 1) : -1);
+    this.selected = editing && remote.buttons.length ? Math.min(selected, remote.buttons.length - 1) : -1;
+    this.mode(remote.display.virtual || prefs.modes[remote.id] === "commands", false);
+  }
+
+  mode(commands, save = true) {
+    stopHold();
+    this.commands = !!commands;
+    view.classList.toggle("command-mode", this.commands);
+    $("#commands-mode").setAttribute("aria-pressed", this.commands);
+    $("#photo-mode").setAttribute("aria-pressed", !this.commands);
+    $("#board").hidden = !commands;
+    viewport.hidden = !!commands;
+    if (!commands) this.showPhoto();
+    $("#add-key").hidden = commands && !this.remote.display.virtual;
+    if (this.commands && !this.editing) $(".modes").after($("#expand"));
+    else $(".tools").append($("#expand"));
+    $("#no-selection").classList.toggle("commands-hint", this.commands);
+    if (save && !this.remote.display.virtual) {
+      prefs.modes[this.remote.id] = commands ? "commands" : "photo";
+      savePrefs();
+    }
+    this.select(this.selected);
     this.layout();
+    if (save && this.key) this.center();
   }
 
   showPhoto() {
-    photo.src = this.remote.photo ? `data:image/jpeg;base64,${this.remote.photo}`
+    const src = this.remote.photo ? `data:image/jpeg;base64,${this.remote.photo}`
       : `api/remotes/${this.remote.id}/image?v=${this.remote.revision}`;
+    if (photo.getAttribute("src") !== src) photo.src = src;
   }
 
   get key() {
@@ -115,8 +144,36 @@ export class Pad {
   select(index) {
     this.selected = index;
     this.arm(false);
-    layer.replaceChildren(...this.remote.buttons.map((key, i) => keyElement(key, i, i === index)));
+    if (this.commands) {
+      layer.replaceChildren();
+      renderBoard(this);
+    } else {
+      $("#board").replaceChildren();
+      layer.replaceChildren(...this.remote.buttons.map((key, i) => {
+        const el = keyElement(key, i, i === index);
+        if (!this.editing) bindKey(el, this.remote, key, prefs.haptic);
+        return el;
+      }));
+      if (this.editing) this.overlaps();
+    }
     if (this.editing) this.onSelection(this.key);
+  }
+
+  overlaps() {
+    const keys = this.remote.buttons;
+    const conflicts = new Set();
+    keys.forEach((a, i) => {
+      for (let j = 0; j < i; j++) {
+        const b = keys[j];
+        if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > .00001 &&
+            Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > .00001) {
+          conflicts.add(i);
+          conflicts.add(j);
+        }
+      }
+      layer.children[i].classList.remove("overlap");
+    });
+    for (const i of conflicts) layer.children[i].classList.add("overlap");
   }
 
   arm(enabled, grid = null) {
@@ -133,21 +190,32 @@ export class Pad {
   }
 
   layout() {
-    if (view.hidden || !photo.complete || !photo.naturalWidth) return;
+    if (view.hidden || this.commands || !photo.complete || !photo.naturalWidth || !viewport.clientHeight) return;
     const ratio = Math.min((viewport.clientWidth - 28) / photo.naturalWidth,
                            (viewport.clientHeight - 28) / photo.naturalHeight);
-    const scale = levels[this.level];
+    const scale = this.scale;
     stage.style.width = `${photo.naturalWidth * ratio * scale}px`;
     stage.style.height = `${photo.naturalHeight * ratio * scale}px`;
-    $("#fit").textContent = `${scale * 100}%`;
-    $("#minus").disabled = this.level === 0;
-    $("#plus").disabled = this.level === levels.length - 1;
+    $("#fit").textContent = `${Math.round(scale * 100)}%`;
+    $("#minus").disabled = scale <= 1;
+    $("#plus").disabled = scale >= levels.at(-1);
+  }
+
+  center() {
+    if (!this.key) return;
+    if (this.commands) {
+      $(`.command[data-index="${this.selected}"]`)?.scrollIntoView({ block: "nearest" });
+    } else this.zoom(this.level);
   }
 
   zoom(level) {
+    if (this.commands) return;
     const center = this.point(viewport.getBoundingClientRect().left + viewport.clientWidth / 2,
                               viewport.getBoundingClientRect().top + viewport.clientHeight / 2);
-    this.level = clamp(level, 0, levels.length - 1);
+    if (level !== this.level || level === 0) {
+      this.level = clamp(level, 0, levels.length - 1);
+      this.scale = levels[this.level];
+    }
     this.layout();
     const x = this.key ? this.key.x + this.key.w / 2 : center.x;
     const y = this.key ? this.key.y + this.key.h / 2 : center.y;
@@ -158,9 +226,62 @@ export class Pad {
   expand(enabled) {
     view.classList.toggle("expanded", enabled);
     $("#expand").replaceChildren(icon(enabled ? "shrink" : "expand"));
-    $("#expand").setAttribute("aria-label", enabled ? "Esci da schermo intero" : "Schermo intero");
-    if (enabled && document.fullscreenEnabled) view.requestFullscreen().catch(() => {});
-    if (!enabled && document.fullscreenElement === view) document.exitFullscreen().catch(() => {});
+    $("#expand").title = enabled ? "Esci da schermo intero" : "Schermo intero";
+    $("#expand").setAttribute("aria-label", $("#expand").title);
+    if (enabled && document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(() => {});
+    if (!enabled && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  navigation() {
+    const pointers = new Map();
+    let pinch, pan;
+    function fingers() {
+      const [a, b] = pointers.values();
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    }
+    viewport.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      const x = event.clientX, y = event.clientY;
+      pointers.set(event.pointerId, { x, y });
+      if (pointers.size === 2) {
+        stopHold();
+        if (this.gesture) this.up({ pointerId: this.gesture.id, isPrimary: true }, true);
+        pan = null;
+        const f = fingers();
+        pinch = { ...this.point(f.x, f.y), scale: this.scale, distance: Math.max(f.distance, 1) };
+        viewport.setPointerCapture(event.pointerId);
+      } else if (pointers.size === 1 && (!this.editing || (!this.armed && !event.target.closest(".key")))) {
+        pan = { x, y, left: viewport.scrollLeft, top: viewport.scrollTop };
+        if (!event.target.closest(".key")) viewport.setPointerCapture(event.pointerId);
+      }
+    }, true);
+    viewport.addEventListener("pointermove", e => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        const f = fingers(), box = viewport.getBoundingClientRect();
+        this.scale = clamp(pinch.scale * f.distance / pinch.distance, 1, levels.at(-1));
+        this.level = levels.findIndex(n => n >= this.scale);
+        this.layout();
+        viewport.scrollLeft = 14 + pinch.x * stage.offsetWidth - (f.x - box.left);
+        viewport.scrollTop = 14 + pinch.y * stage.offsetHeight - (f.y - box.top);
+      } else if (pan && Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 6) {
+        stopHold();
+        viewport.scrollLeft = pan.left + pan.x - e.clientX;
+        viewport.scrollTop = pan.top + pan.y - e.clientY;
+      }
+    });
+    const release = e => {
+      pointers.delete(e.pointerId);
+      pinch = pan = null;
+    };
+    viewport.addEventListener("pointerup", release, true);
+    viewport.addEventListener("pointercancel", release, true);
+    window.addEventListener("blur", () => {
+      pointers.clear();
+      pan = pinch = null;
+      if (this.gesture) this.up({ isPrimary: true, pointerId: this.gesture.id }, true);
+    });
   }
 
   point(x, y) {
@@ -172,22 +293,9 @@ export class Pad {
   }
 
   down(event) {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!this.editing || !event.isPrimary || event.button !== 0) return;
     const el = event.target.closest(".key");
     const index = this.armed ? this.remote.buttons.length : Number(el?.dataset.index);
-    if (!this.editing) {
-      this.held = false;
-      if (el && this.remote.buttons[index].repeat && this.remote.buttons[index].code) {
-        const interval = repeatInterval(this.remote.buttons[index]);
-        el.setPointerCapture(event.pointerId);
-        this.hold = setTimeout(() => {
-          this.held = true;
-          this.press(index, el);
-          this.hold = setInterval(() => this.press(index, el), interval);
-        }, 400);
-      }
-      return;
-    }
     if (!this.armed && !el) return;
     event.preventDefault();
     stage.setPointerCapture(event.pointerId);
@@ -196,10 +304,9 @@ export class Pad {
     if (this.armed) {
       const w = Math.min(.25, 42 / stage.offsetWidth);
       const h = Math.min(.2, 36 / stage.offsetHeight);
-      const key = {
-        id: newId(), x: clamp(start.x - w / 2, 0, 1 - w), y: clamp(start.y - h / 2, 0, 1 - h),
-        w, h, name: `Tasto ${index + 1}`, shape: "rect", opacity: 0, repeat: false, code: null,
-      };
+      const key = newButton(index, {
+        x: clamp(start.x - w / 2, 0, 1 - w), y: clamp(start.y - h / 2, 0, 1 - h), w, h,
+      });
       keys.push(key);
       layer.append(keyElement(key, index, false));
     }
@@ -213,9 +320,11 @@ export class Pad {
     const g = this.gesture;
     if (!g || event.pointerId !== g.id) return;
     const { initial, start, corner } = g;
+    if (initial.locked) return;
     const key = this.remote.buttons[g.index];
     const point = this.point(event.clientX, event.clientY);
     const dx = point.x - start.x, dy = point.y - start.y;
+    $("#guide-x").hidden = $("#guide-y").hidden = true;
     const minW = Math.min(12 / stage.offsetWidth, initial.w);
     const minH = Math.min(12 / stage.offsetHeight, initial.h);
     if (g.creating) {
@@ -251,19 +360,36 @@ export class Pad {
             if (Math.abs(target - center) < closest) {
               closest = Math.abs(target - center);
               key[pos] = clamp(target - key[size] / 2, 0, 1 - key[size]);
+              const guide = $(`#guide-${pos}`);
+              guide.hidden = false;
+              guide.style[pos === "x" ? "left" : "top"] = `${target * 100}%`;
             }
           }
         }
       }
     }
     position(layer.children[g.index], key);
+    if ($("#magnify").checked) this.magnify(point, key, event.clientX);
+  }
+
+  magnify(point, key, x) {
+    const canvas = $("#loupe"), ctx = canvas.getContext("2d");
+    const w = stage.offsetWidth * 3, h = stage.offsetHeight * 3;
+    const left = canvas.width / 2 - point.x * w, top = canvas.height / 2 - point.y * h;
+    canvas.hidden = false;
+    canvas.style.left = x < viewport.getBoundingClientRect().left + viewport.clientWidth / 2 ? "auto" : "9px";
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(photo, left, top, w, h);
+    ctx.strokeStyle = "#67ffce";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(left + key.x * w, top + key.y * h, key.w * w, key.h * h);
   }
 
   up(event, cancelled = false) {
     if (!event.isPrimary) return;
-    this.stopHold();
     const g = this.gesture;
     if (!g || g.id !== event.pointerId) return;
+    $("#guide-x").hidden = $("#guide-y").hidden = $("#loupe").hidden = true;
     if (cancelled) {
       if (g.creating) this.remote.buttons.pop();
       else this.remote.buttons[g.index] = g.initial;
@@ -287,26 +413,4 @@ export class Pad {
     this.select(cancelled ? this.selected : g.index);
   }
 
-  stopHold() {
-    clearTimeout(this.hold);
-    clearInterval(this.hold);
-  }
-
-  async press(index, el) {
-    const key = this.remote.buttons[index];
-    if (!key.code) return notify("Tasto da programmare. Apri Modifica e scegli Apprendi.");
-    if (this.sending) return;
-    this.sending = true;
-    el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 150);
-    navigator.vibrate?.(16);
-    try {
-      await transmit(this.remote.device, key);
-    } catch (error) {
-      this.stopHold();
-      notify(error.message, true);
-    } finally {
-      this.sending = false;
-    }
-  }
 }

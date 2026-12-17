@@ -54,6 +54,8 @@ def export(store, uid=None):
         with ZipFile(file, "w") as archive:
             archive.writestr("manifest.json", data)
             for remote in remotes:
+                if remote["display"].get("virtual"):
+                    continue
                 rid = remote["id"]
                 archive.writestr(f"{rid}.jpg", store.image(rid, False))
         if file.tell() > LIMIT:
@@ -89,7 +91,14 @@ def read(file):
             photos = {}
             for remote in library.remotes:
                 name = f"{remote.id}.jpg"
-                if remote.device not in library.devices or archive.getinfo(name).file_size > images.LIMIT:
+                if remote.device not in library.devices:
+                    raise ValueError
+                if remote.display.virtual:
+                    if name in archive.NameToInfo:
+                        raise ValueError
+                    photos[remote.id] = (b"", b"")
+                    continue
+                if archive.getinfo(name).file_size > images.LIMIT:
                     raise ValueError
                 photo = archive.read(name)
                 with Image.open(io.BytesIO(photo), formats=["JPEG"]) as image:
@@ -135,9 +144,10 @@ def apply(store, library, photos, mode, device=None):
                 remote.id, remote.device = new_id(), device
                 for key in remote.buttons:
                     key.id, key.expose, key.favorite = new_id(), False, False
-            db.execute("INSERT INTO remotes (id,name,device,revision,buttons,photo,thumb) VALUES (?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO remotes (id,name,device,revision,buttons,photo,thumb,display) "
+                       "VALUES (?,?,?,?,?,?,?,?)",
                        (remote.id, remote.name, remote.device, revision,
-                        json.dumps(remote.model_dump()["buttons"]), photo, thumb))
+                        json.dumps(remote.model_dump()["buttons"]), photo, thumb, remote.display.model_dump_json()))
         for macro in reversed(library.macros):
             db.execute("INSERT INTO macros (id,name,revision,steps,expose) VALUES (?,?,?,?,?)",
                        (macro.id, macro.name, revision, json.dumps(macro.model_dump()["steps"]), macro.expose))

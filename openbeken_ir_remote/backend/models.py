@@ -18,6 +18,8 @@ Topic = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{
 Position = Annotated[float, Field(ge=0, le=1)]
 Size = Annotated[float, Field(gt=0, le=1)]
 Id = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+Glyph = Annotated[str, StringConstraints(pattern=r"^[a-z-]{0,20}$")]
 
 
 def new_id():
@@ -140,14 +142,32 @@ class Button(Playback):
     favorite: bool = False
     expose: bool = False
     repeat: bool = False
+    alias: Label = ""
+    icon: Glyph = ""
+    group: Label = ""
+    column: StrictInt = Field(default=0, ge=0, le=3)
+    span: StrictInt = Field(default=1, ge=1, le=3)
+    tall: bool = False
+    locked: bool = False
+    confirm: bool = False
     code: Code | RawCode | None = None
 
     @model_validator(mode="after")
     def inside_image(self):
+        if self.column + self.span > 4:
+            raise ValueError("Il comando supera la larghezza della griglia.")
         if self.x + self.w > 1.000001 or self.y + self.h > 1.000001:
             raise ValueError("Tasto fuori dall'immagine")
         self.adjusted(self.code)
         return self
+
+
+class Display(BaseModel):
+    virtual: bool = False
+    room: Label = ""
+    category: Label = ""
+    alias: Label = ""
+    icon: Glyph = ""
 
 
 class Remote(Device):
@@ -155,6 +175,7 @@ class Remote(Device):
     name: Name
     revision: int = Field(ge=1)
     buttons: list[Button] = Field(max_length=250)
+    display: Display = Field(default_factory=Display)
 
     @model_validator(mode="after")
     def distinct_ids(self):

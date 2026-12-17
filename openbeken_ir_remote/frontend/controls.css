@@ -1,0 +1,268 @@
+:root {
+  --brand: #5944d9;
+  --action: var(--brand);
+  --wash: color-mix(in srgb, var(--brand) 10%, var(--paper));
+  --focus: color-mix(in srgb, var(--accent) 70%, var(--paper));
+}
+:root[data-theme=dark] { --wash: color-mix(in srgb, var(--brand) 23%, var(--paper)); --action: var(--brand) }
+button.primary { color: var(--on-brand) }
+button.primary:hover:not(:disabled) { background: var(--accent); color: var(--paper) }
+button, select, input, .handle { -webkit-touch-callout: none }
+.pressable { user-select: none; -webkit-user-select: none }
+.pressable.flash:not(.key) { outline: 3px solid var(--focus); outline-offset: -3px }
+.handle {
+  display: grid; place-items: center; flex: none; width: 35px; height: 40px; border-radius: 12px;
+  cursor: grab; color: var(--soft); touch-action: none; user-select: none;
+}
+.dragging { opacity: .48; cursor: grabbing }
+.drop-target { outline: 3px dashed var(--accent); outline-offset: -3px }
+.dragging * { cursor: grabbing }
+.sticky { position: sticky; bottom: -12px; padding-block: 9px; background: var(--paper); z-index: 1 }
+#geometry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+#prefs-form .actions label { padding: 0 }
+#prefs-form input[type=color] { display: block; width: 100%; height: 46px }
+#prefs-form .actions select { height: 46px }
+#section-order .row { font-size: 14px; gap: 6px }
+#section-order button { padding: 5px 8px }
+#diagnostics { margin-bottom: 14px }
+#activity small { overflow-wrap: anywhere; padding-block: 5px; border-top: 1px solid var(--line) }
+#macro-status progress { display: block; width: 100%; margin-top: 6px }
+#macro-status > div { flex: 1; min-width: 0 }
+.event svg { display: block; width: 100%; stroke: var(--accent); stroke-width: 2; fill: none; margin-block: 10px }
+
+/* Library */
+#sections { display: grid; gap: 26px; grid-template-columns: minmax(0, 1fr) }
+#sections .heading { gap: 8px; justify-content: flex-start; margin: 0 0 12px -8px }
+#sections .heading .fold { width: 36px; flex-basis: 36px; color: var(--soft) }
+#sections .fold[aria-expanded=true] .glyph { transform: rotate(90deg) }
+#sections .closed .section-body { display: none }
+#sections .closed .heading { margin-bottom: 0 }
+#sections h1 { font-size: clamp(20px, 3.6vw, 29px) }
+#sections :is(#hardware, #macros, #favorite-list) { margin: 0 }
+.filters { margin-bottom: 16px }
+.filters input { flex: 1 }
+.filters select { width: min(28%, 222px); font-size: 14px }
+#sections .tile :is(small, strong), #all-keys .tile :is(small, strong), .open-card strong, .open-card small {
+  white-space: normal; overflow-wrap: anywhere;
+}
+.card .handle { position: absolute; top: 13px; left: 12px; background: var(--paper); border: 1px solid var(--line) }
+.open-card .state { margin-block: 3px; padding-left: 3px }
+.open-card strong .glyph { width: 17px; height: 17px; color: var(--accent); margin-right: 5px }
+.cover { display: grid; place-items: center; background: var(--page); border-radius: 12px; overflow: hidden }
+.cover img { grid-area: 1/1; min-width: 0 }
+.remote-icon { display: grid; place-items: center; color: var(--accent); background: var(--wash); border-radius: 14px }
+.cover .remote-icon { height: 210px; width: 100%; background: linear-gradient(140deg, var(--wash), var(--page)) }
+.cover .remote-icon .glyph { width: 64px; height: 64px; stroke-width: 1.4 }
+#cards.as-list { grid-template-columns: 1fr; gap: 9px }
+.as-list .open-card { display: flex; padding: 9px 58px 9px 44px; align-items: center }
+.as-list .open-card strong { margin-top: 0 }
+.as-list .cover { flex: 0 0 64px }
+.as-list .cover :is(img, .remote-icon) { height: 84px; padding: 4px }
+.as-list .remote-icon .glyph { width: 35px; height: 35px }
+.as-list .caption { flex: 1 }
+.as-list .card .handle { top: calc(50% - 20px); left: 4px; border: 0 }
+.as-list .card > .icon { top: calc(50% - 18px); right: 12px }
+
+/* Shared workspace */
+.modes { flex: none; padding: 4px; border: 0; background: var(--page); gap: 3px }
+.modes button { flex: 1; min-height: 38px; height: 38px; font-size: 14px; padding-inline: 16px; background: none; color: var(--soft) }
+.modes button[aria-pressed=true] { background: var(--paper); box-shadow: var(--shadow); color: var(--accent) }
+.modes .glyph { width: 18px; height: 18px }
+#remote-title { flex: 1 }
+#remote-title strong { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere }
+.virtual .modes, .command-mode :is(#reveal, .zoom) { display: none }
+.command-mode:not(.editing) .tools { display: none }
+.command-mode:not(.editing) #remote-title { font-size: 21px }
+.command-mode:not(.editing) #edit { margin-left: 0 }
+#sent {
+  position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  background: #222440ee; padding: 8px 14px; border-radius: 20px; font-size: 13px; color: #fff;
+  width: max-content; max-width: 80%; overflow-wrap: anywhere; text-align: center;
+}
+.command-mode #sent { bottom: 12px; max-width: 65% }
+.rail { display: none }
+#workspace:not(.editing, .previewing, .expanded) .rail { display: block; width: 300px; padding: 22px; background: var(--paper); overflow: auto; border-right: 1px solid var(--line) }
+#rail-search { border: none; margin-block: 16px; background: var(--page); font-size: 14px }
+#switcher { display: grid; gap: 4px }
+#switcher button {
+  text-align: left; justify-content: flex-start; border: 0; padding: 11px 9px; gap: 11px;
+  font-size: 16px; line-height: 1.35; border-radius: 15px; overflow-wrap: anywhere;
+}
+#switcher button > .glyph { width: 16px; margin-left: auto }
+#switcher button[aria-current=true] { background: var(--wash); color: var(--accent) }
+#switcher button[aria-current=true] small { color: inherit }
+#switcher button[aria-current=true] i { background: var(--brand); color: var(--on-brand) }
+#switcher .remote-icon { width: 43px; height: 43px; flex: none }
+#rail-heading { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line) }
+#rail-favorites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px }
+#rail-favorites strong { grid-column: 1/-1; margin: 16px 0 5px; font-size: 14px; overflow-wrap: anywhere }
+#rail-favorites button { padding: 9px 4px; flex-direction: column; font-size: 13px; overflow-wrap: anywhere; background: var(--page); border: none }
+#rail-favorites .glyph { color: var(--accent) }
+
+/* The command board uses the same keys as the photo; each section flows on three tracks. */
+#board { flex: 1; overflow: auto; padding: 24px 24px 40px; overscroll-behavior: contain }
+.panel {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin: 0 auto; max-width: 690px; padding: 26px;
+  border: 1px solid var(--line); background: var(--paper); border-radius: 24px; box-shadow: var(--shadow);
+}
+.panel h3 { font-size: 17px; margin-bottom: 10px; overflow-wrap: anywhere }
+.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; grid-auto-rows: minmax(62px, auto) }
+.command {
+  position: relative; background: color-mix(in srgb, var(--tint, var(--page)) 13%, var(--page));
+  border: 1px solid color-mix(in srgb, var(--tint, var(--line)) 40%, var(--line));
+  padding: 12px 8px; border-radius: 15px; overflow-wrap: anywhere;
+}
+.command > .glyph { width: 23px; height: 23px; color: var(--tint, var(--accent)) }
+.command.unlearned { border-style: dashed }
+#workspace:not(.editing) .unlearned { opacity: .67 }
+.command :is(span, .glyph) { pointer-events: none }
+.editing .command { flex-direction: column; padding: 15px 20px 10px; min-height: 75px }
+.editing .command:not(.unlearned)::after { content: ""; position: absolute; left: 9px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #13ba92 }
+.editing .command .handle { position: absolute; top: 0; right: -2px; width: 30px; color: inherit }
+.editing .command[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 1px }
+.panel .power:has(button:only-child) { display: flex; justify-content: space-between; align-items: center }
+.panel .power:has(button:only-child) h3 { margin: 0 }
+.power:has(button:only-child) .controls { display: flex; min-width: 0 }
+.power .command { color: var(--danger); background: var(--danger-bg); border-color: transparent; padding-inline: 16px }
+.power .command > .glyph { color: var(--tint, var(--danger)) }
+.editing .power .command { padding-inline: 26px }
+.volume {
+  background: radial-gradient(ellipse at 50% 110%, #51469b 0%, transparent 62%), linear-gradient(130deg, #292a45, #191932);
+  border-radius: 21px; padding: 16px 21px 22px; color: white; text-align: center;
+}
+.volume h3 { font-weight: 600; color: #e4e6ff; font-size: 14px; letter-spacing: .035em }
+.volume h3 .glyph { margin-right: 8px; color: #93eeda }
+.volume .command { background: color-mix(in srgb, var(--tint, #ffffff35) 26%, transparent); border-color: #ffffff19; color: #fff }
+.volume .command > .glyph { color: white; width: 28px; height: 28px }
+.volume .command:hover:not(:disabled), .volume .command[aria-pressed=true] { background: #ffffff25; color: white }
+#workspace:not(.editing) .dial .controls { align-items: center; gap: 15px }
+#workspace:not(.editing) .dial .command { min-height: 76px }
+#workspace:not(.editing) .dial .command[data-glyph=mute] {
+  width: min(100%, 102px); aspect-ratio: 1; flex-direction: column; gap: 3px; border-radius: 50%;
+  justify-self: center; background: linear-gradient(150deg,#524f79,#30304e);
+  box-shadow: 0 4px 14px #0005,inset 0 1px 1px #fff5; border: 4px dotted #b6b0ff; font-size: 13px;
+}
+#workspace:not(.editing) .dial .command:not([data-glyph=mute]) span { display: none }
+#workspace:not(.editing) .transport [data-glyph=playback] { background: var(--tint, var(--brand)); color: var(--on-brand) }
+.transport [data-glyph=playback] .glyph { color: inherit }
+
+/* Editor */
+#viewport { touch-action: none; overflow-anchor: none }
+.guide { position: absolute; pointer-events: none; background: #61ffe2; z-index: 3; box-shadow: 0 0 2px #242542 }
+#guide-x { top: 0; bottom: 0; width: 1px }
+#guide-y { left: 0; right: 0; height: 1px }
+.editing .key.locked { cursor: pointer; background: #40476588 }
+.editing .key.overlap::before { border-color: #ff9a54; background: #ff541d55 }
+#loupe {
+  pointer-events: none; position: absolute; width: 105px; height: 105px; border-radius: 50%; border: 3px solid #fff;
+  box-shadow: 0 3px 14px #17123755; right: 9px; top: 9px; background: #25283e; z-index: 4;
+}
+#key-list { margin-top: 16px; display: grid; gap: 3px; grid-template-columns: minmax(0, 1fr) }
+#key-list button { text-align: left; justify-content: flex-start; padding-inline: 10px; overflow-wrap: anywhere }
+#key-list button .glyph { width: 16px; height: 16px; color: var(--accent) }
+#candidates { position: relative; margin-inline: auto; width: fit-content; max-width: 100% }
+#candidates img { display: block; max-width: 100%; max-height: 48dvh }
+#candidates button { position: absolute; padding: 0; min-height: 0; border-radius: 6px; border: 2px dashed #fff; background: #20195188 }
+#candidates button[aria-pressed=true] { border: 2px solid #66ffbc; background: #28e6b959 }
+.expanded.editing .tools { margin: 5px auto; padding: 5px 8px; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow) }
+.expanded.editing .pad-head { height: 54px }
+.expanded.editing .inspector { border-radius: 20px; margin: 6px; padding: 12px; box-shadow: var(--shadow); border: 0 }
+.editing .tools { gap: 8px }
+.commands-hint { display: none }
+
+/* Local consumption modes keep the preferences control reachable. */
+:root:not([data-usage=normal]) :is(#edit, #settings, #hardware, #monitor, #archive, #new-macro, .tile .icon, .card .icon, .card .handle, #gallery .new-remote, #device-form, #device-list button) { display: none }
+:root:not([data-usage=normal]) .quick-tools { display: flex }
+:root:not([data-usage=normal]) .quick-tools button { flex-direction: row; padding: 10px 18px }
+:root:not([data-usage=normal]) .as-list .open-card { padding: 10px }
+:root[data-usage=wall] .panel { max-width: 850px }
+:root[data-usage=wall] .controls { grid-auto-rows: minmax(82px, auto) }
+:root[data-usage=wall] .command { font-size: 17px }
+@media (max-width: 930px) {
+  #workspace:not(.editing, .previewing, .expanded) .rail { display: none }
+}
+@media (max-width: 720px) and (orientation: portrait), (max-width: 540px) {
+  #key-list { display: none }
+  .expanded.editing .inspector { width: auto; padding: 6px 12px }
+  .pad-head, .expanded.editing .pad-head {
+    height: auto; flex-wrap: wrap; padding: 6px 10px; gap: 4px; min-height: 58px;
+  }
+  .modes { order: 4; flex: 0 0 100%; padding: 3px }
+  .modes button { min-height: 36px; height: 36px }
+  .editing:not(.virtual) .modes button { min-height: 32px; height: 32px }
+  #remote-title { font-size: 15px }
+  .command-mode:not(.editing) #remote-title { font-size: 17px }
+  #remote-title strong { -webkit-line-clamp: 2; font-size: inherit }
+  .editing #remote-title strong { -webkit-line-clamp: 1 }
+  .command-mode:not(.editing) #edit { font-size: 0; gap: 0; width: 44px; height: 44px; flex: none }
+  .editing .tools, .expanded.editing .tools { padding-inline: 4px; gap: 4px; max-width: 100% }
+  .tools .zoom { flex: 0 1 138px; min-width: 0 }
+  .tools .zoom .icon { flex: 1 }
+  .tools .icon { width: 38px; flex-basis: 38px }
+  #fit { min-width: 43px; font-size: 12px }
+  #board { background: var(--paper); padding: 14px 15px 38px }
+  .panel { border: 0; box-shadow: none; padding: 0; gap: 17px }
+  .panel h3 { margin-bottom: 8px }
+  .controls { gap: 8px }
+  .command { font-size: 13px; min-height: 64px; flex-direction: column; gap: 4px; padding: 8px 4px }
+  .editing .command { padding-inline: 9px }
+  .editing .command .handle { height: 30px }
+  .volume { padding: 13px 12px 17px }
+  #workspace:not(.editing) .dial .controls { gap: 10px }
+  .panel .power:has(button:only-child) button { flex-direction: row; min-height: 46px }
+  .editing .panel .power:has(button:only-child) button { padding-right: 28px }
+}
+@media (max-width: 640px) {
+  #sections { gap: 20px }
+  #sections .heading { gap: 3px; margin-bottom: 10px }
+  #sections .heading .fold { width: 30px; flex-basis: 30px }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 10px }
+  .filters > * { min-width: 0; width: 100% }
+  .filters select { width: 100%; padding: 9px 6px }
+  .filters:has(#category:not([hidden])) input { grid-column: span 2 }
+  .mast .wrap { padding-inline: 12px; gap: 4px }
+  .mast .icon { width: 38px; flex-basis: 38px }
+  .cover .remote-icon { height: 170px }
+  .cover .remote-icon .glyph { width: 48px; height: 48px }
+  .card > .icon { top: 11px; right: 11px }
+  .card .handle { top: 11px; left: 11px; height: 36px; width: 30px }
+  .open-card :is(strong, small) { margin-inline: 2px }
+  .new-remote { padding-inline: 10px }
+  #position-card button { padding-inline: 4px }
+}
+@media (max-height: 500px) and (min-width: 541px) {
+  #board { padding: 10px 14px 12px }
+  .panel { padding: 13px; gap: 14px; max-width: 940px }
+  #workspace:not(.editing) .panel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
+  #workspace:not(.editing) .panel .volume { grid-column: 1; grid-row: span 2 }
+  .panel .power:has(button:only-child) { grid-column: 1 }
+  .volume { padding: 10px }
+  .panel h3 { margin-bottom: 6px; font-size: 14px }
+  .controls { grid-auto-rows: minmax(52px, auto); gap: 6px }
+  .command { font-size: 12px; padding: 5px; flex-direction: column; gap: 2px }
+  .power .command { flex-direction: row }
+  .command > .glyph { height: 19px }
+  .expanded.editing .inspector { max-height: calc(100dvh - 66px) }
+  .editing .tools { padding-inline: 4px; gap: 3px }
+  .tools .zoom { flex: 0 1 138px; min-width: 0 }
+  .tools .zoom .icon { flex: 1 }
+  #fit { min-width: 42px; font-size: 12px }
+  .editing .tools .icon { width: 36px; flex-basis: 36px }
+  #add-key { padding-inline: 7px }
+}
+@media (min-width: 541px) and (max-width: 660px) and (orientation: landscape) {
+  .inspector .actions button { padding-inline: 4px; font-size: 13px; gap: 4px }
+  .pad-head .modes button { padding-inline: 8px }
+}
+@media (max-width: 355px) {
+  .mast .wrap { gap: 2px; padding-inline: 7px }
+  .mast .pill { font-size: 11px; padding: 6px 8px }
+  .mast img { width: 28px; height: 28px }
+  #view-list { flex-basis: 34px }
+  #sections .heading .new-remote { font-size: 13px; padding-inline: 7px }
+  #sections .heading .new-remote .glyph { display: none }
+  .editing .tools, .expanded.editing .tools { gap: 2px }
+  .editing .tools .icon { width: 34px; flex-basis: 34px }
+  #confirmation .actions { gap: 5px }
+  #confirmation .actions button { padding-inline: 4px }
+}

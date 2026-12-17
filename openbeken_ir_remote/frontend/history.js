@@ -1,4 +1,4 @@
-import { $, confirmAction, notify } from "./ui.js";
+import { $, chooseAction, notify } from "./ui.js";
 
 // Keep pending layouts local to this browser. An interrupted session must
 // never silently overwrite another user's saved revision.
@@ -64,9 +64,11 @@ export class History {
         const copy = unpack(draft);
         if (copy.revision !== remote.revision) {
           notify("Bozza non caricata: il telecomando è stato aggiornato.");
-        } else if (await confirmAction("Riprendere la bozza?", "Ci sono modifiche non salvate su questo dispositivo.", "Riprendi")) {
-          return copy;
         } else {
+          const action = await chooseAction("Riprendere la bozza?",
+            "Ci sono modifiche non salvate su questo dispositivo.", "Riprendi", true);
+          if (action === "yes") return copy;
+          if (action !== "discard") return null;
           await discard(remote.id);
         }
       }

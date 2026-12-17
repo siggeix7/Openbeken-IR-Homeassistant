@@ -1,7 +1,7 @@
 name: OpenBeken IR Remote
 slug: openbeken_ir_remote
-version: "0.3.0"
-description: Crea telecomandi fotografici e impara i comandi IR con OpenBeken via MQTT.
+version: "0.4.0"
+description: Crea telecomandi fotografici e virtuali e impara i comandi IR con OpenBeken via MQTT.
 url: https://github.com/siggeix7/Openbeken-IR-Homeassistant
 arch:
   - amd64

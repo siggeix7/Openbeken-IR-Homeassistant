@@ -105,6 +105,62 @@ def test_backup_restore_and_portable_import(tmp_path, monkeypatch):
         assert "private-credential" in (tmp_path / "options.json").read_text()
 
 
+def test_virtual_and_photo_library_round_trip(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    app = create_app(tmp_path, peer="testclient")
+    with TestClient(app) as client:
+        tv = client.post("/api/remotes?name=TV&device=IR-01", content=photo()).json()["id"]
+        jpeg = client.get(f"/api/remotes/{tv}/image").content
+        layout = {"name": "Stereo", "device": "IR-01", "revision": 1,
+                  "display": {"room": "Studio", "icon": "amp", "alias": "Hi-Fi", "category": "Audio"},
+                  "buttons": [key(NEC, favorite=True, repeat=True, group="Volume", icon="plus"),
+                              key(RAW, span=2, column=2, tall=True, confirm=True, alias="CD", expose=True),
+                              key(None)]}
+        uid = client.post("/api/virtual", json=layout).json()["id"]
+        url = f"/api/remotes/{uid}"
+        remote = client.get(url).json()
+        assert remote["display"]["virtual"] and remote["display"]["room"] == "Studio"
+        assert client.get(url + "/image").status_code == 404
+        summary, _ = client.get("/api/remotes?summary=true").json()
+        assert summary["count"] == 3 and summary["ready"] == 2
+        assert summary["favorites"] == remote["buttons"][:1] and "buttons" not in summary
+        assert "timings" not in json.dumps(summary)
+        # A stale or incomplete editor must never convert a photo into a virtual remote or vice versa.
+        assert client.put(url, json=layout).status_code == 409
+        body = {k: v for k, v in remote.items() if k != "id"}
+        assert client.put(f"/api/remotes/{tv}", json=body).status_code == 409
+        body["buttons"].reverse()
+        assert client.put(url, json=body).status_code == 204
+        macro = {"name": "Musica", "steps": [{"remote_id": uid, "button_id": body["buttons"][1]["id"]}]}
+        assert client.post("/api/macros", json=macro).status_code == 201
+        backup = client.get("/api/archive").content
+        single = client.get("/api/archive?uid=" + uid).content
+        with ZipFile(io.BytesIO(backup)) as archive:
+            assert set(archive.namelist()) == {"manifest.json", f"{tv}.jpg"}
+        duplicate = client.post(url + "/duplicate").json()["id"]
+        assert client.post("/api/archive?mode=import&device=IR-01", content=single).status_code == 204
+        imported, copy, *_ = client.get("/api/remotes").json()
+        assert copy["id"] == duplicate
+        for item in (imported, copy):
+            assert item["display"] == body["display"] and item["buttons"][1]["code"] == RAW
+            assert not item["buttons"][1]["expose"] and not item["buttons"][2]["favorite"]
+        assert client.post("/api/archive?mode=restore", content=backup).status_code == 204
+    with TestClient(app) as client:
+        restored, _ = client.get("/api/remotes").json()
+        assert restored["buttons"] == body["buttons"] and restored["display"] == body["display"]
+        assert client.get(f"/api/remotes/{tv}/image").content == jpeg
+        assert client.get("/api/macros").json()[0]["steps"][0]["button_id"] == body["buttons"][1]["id"]
+
+
+def test_bad_command_grid_rejected_before_creation(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    with TestClient(create_app(tmp_path, peer="testclient")) as client:
+        for invalid in [{"column": 3, "span": 2}, {"span": 0}, {"icon": "../file"}]:
+            layout = {"name": "TV", "device": "IR-01", "revision": 1, "buttons": [key(NEC, **invalid)]}
+            assert client.post("/api/virtual", json=layout).status_code == 422
+        assert not client.get("/api/remotes").json()
+
+
 def test_playback_validates_the_expanded_packet():
     tx = Transmission(device="IR-01", code=RAW, gap_ms=25, repeats=1)
     assert tx.adjusted(tx.code).timings == FRAME + ([-25000] + FRAME) * 3

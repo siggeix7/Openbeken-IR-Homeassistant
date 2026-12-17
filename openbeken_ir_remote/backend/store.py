@@ -40,6 +40,8 @@ class Store:
         # without touching the photo, recorded codes or the user's revision.
         with self.db:
             self.db.execute("BEGIN")
+            if "display" not in {r["name"] for r in self.db.execute("PRAGMA table_info(remotes)")}:
+                self.db.execute("ALTER TABLE remotes ADD COLUMN display TEXT NOT NULL DEFAULT '{}'")
             for remote in self.remotes():
                 if any("id" not in b for b in remote["buttons"]):
                     for button in remote["buttons"]:
@@ -66,9 +68,23 @@ class Store:
         if topic not in self.devices():
             raise HTTPException(404, "Dispositivo non trovato.")
 
-    def remotes(self):
-        rows = self.db.execute("SELECT id, name, device, revision, buttons FROM remotes ORDER BY rowid DESC")
-        return [{**row, "buttons": json.loads(row["buttons"])} for row in rows]
+    def remotes(self, uid=None, summary=False):
+        query = "SELECT id, name, device, revision, buttons, display FROM remotes"
+        rows = self.db.execute(query + " ORDER BY rowid DESC") if uid is None else self.db.execute(
+            query + " WHERE id=?", (uid,))
+        result = []
+        for row in rows:
+            buttons = json.loads(row["buttons"])
+            remote = {**row, "display": json.loads(row["display"]), "buttons": buttons}
+            if summary:
+                # The gallery only needs full IR data for immediately playable favorites.
+                ready = [key for key in buttons if key.get("code")]
+                remote.update(count=len(buttons), ready=len(ready),
+                              confirm_ids=[key["id"] for key in ready if key.get("confirm")],
+                              favorites=[key for key in ready if key.get("favorite")])
+                del remote["buttons"]
+            result.append(remote)
+        return result
 
     def create(self, name, device, photo, thumb):
         self.require_device(device)
@@ -79,22 +95,35 @@ class Store:
         )
         return uid
 
+    def create_virtual(self, remote: Remote):
+        self.require_device(remote.device)
+        uid = new_id()
+        remote.display.virtual = True
+        self.db.execute(
+            "INSERT INTO remotes (id, name, device, buttons, display, photo, thumb) VALUES (?,?,?,?,?,X'',X'')",
+            (uid, remote.name, remote.device, json.dumps(remote.model_dump()["buttons"]),
+             remote.display.model_dump_json()),
+        )
+        return uid
+
     def image(self, uid, thumbnail):
         column = "thumb" if thumbnail else "photo"
         row = self.db.execute(f"SELECT {column} FROM remotes WHERE id=?", (uid,)).fetchone()
-        if row is None:
+        if not row or not row[0]:
             raise HTTPException(404, "Immagine non trovata.")
         return row[0]
 
     def update(self, uid, remote: Remote, images=(None, None)):
         self.require_device(remote.device)
+        if remote.display.virtual and images[0] is not None:
+            raise HTTPException(400, "Un telecomando virtuale non ha una fotografia.")
         self.check_references(uid, {button.id for button in remote.buttons if button.code})
         result = self.db.execute(
-            "UPDATE remotes SET name=?, device=?, buttons=?, revision=revision+1, "
+            "UPDATE remotes SET name=?, device=?, buttons=?, display=?, revision=revision+1, "
             "photo=coalesce(?,photo), thumb=coalesce(?,thumb) "
-            "WHERE id=? AND revision=?",
+            "WHERE id=? AND revision=? AND (length(photo)=0)=?",
             (remote.name, remote.device, json.dumps(remote.model_dump(include={"buttons"})["buttons"]),
-             *images, uid, remote.revision),
+             remote.display.model_dump_json(), *images, uid, remote.revision, remote.display.virtual),
         )
         self._check_revision(result)
 
@@ -107,8 +136,8 @@ class Store:
             button.update(id=new_id(), favorite=False, expose=False)
         copy_id = new_id()
         self.db.execute(
-            "INSERT INTO remotes (id, name, device, buttons, photo, thumb) "
-            "SELECT ?, substr(name, 1, 56) || ' (copia)', device, ?, photo, thumb "
+            "INSERT INTO remotes (id, name, device, buttons, photo, thumb, display) "
+            "SELECT ?, substr(name, 1, 56) || ' (copia)', device, ?, photo, thumb, display "
             "FROM remotes WHERE id=?",
             (copy_id, json.dumps(buttons), uid),
         )

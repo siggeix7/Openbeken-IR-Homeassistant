@@ -28,4 +28,24 @@
   <symbol id="redo" viewBox="0 0 24 24"><path d="m16 4 6 6-6 6m6-6H10a6 6 0 0 0-6 6v3"/></symbol>
   <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7"/></symbol>
   <symbol id="macro" viewBox="0 0 24 24"><path d="M6 3v18l13-9Z"/><path d="M20 3v3m0 12v3"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M4 5h.2M9 5h11M4 12h.2M9 12h11M4 19h.2M9 19h11"/></symbol>
+  <symbol id="drag" viewBox="0 0 24 24"><path stroke-width="3" d="M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="m14 3 7 7-3 1-4 5v4L4 10h4l5-4zM9 15l-6 6"/></symbol>
+  <symbol id="scan" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M4 12h16"/></symbol>
+  <symbol id="palette" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0-3-7 4-7h2c7 0 4-13-6-13z"/><path stroke-width="3" d="M6 12h.1M9 7h.1M15 7h.1M18 11h.1"/></symbol>
+  <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M6.3 5.2a9 9 0 1 0 11.4 0"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></symbol>
+  <symbol id="amp" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM18 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M6 10h4M6 14h.1m3 0H9"/></symbol>
+  <symbol id="tv" viewBox="0 0 24 24"><path d="M2 4h20v13H2zM8 21h8m-4-4v4"/></symbol>
+  <symbol id="cd" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M7 10q.7-2 3-3"/></symbol>
+  <symbol id="optical" viewBox="0 0 24 24"><path d="M6 7h12v10H6zM9 3v4m6-4v4M9 17v4m6-4v4M10 12h4"/></symbol>
+  <symbol id="aux" viewBox="0 0 24 24"><path d="M12 2v6 M8 8h8v8H8z M10 16v3h4v-3 M12 19v3"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m6 6 12 12-6 4V2l6 4L6 18"/></symbol>
+  <symbol id="hdmi" viewBox="0 0 24 24"><path d="M3 6h18v8l-4 4H7l-4-4zM7 11h10"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14m14 0L8 12l11-7z"/></symbol>
+  <symbol id="playback" viewBox="0 0 24 24"><path d="M4 5v14l10-7zM17 6v12m4-12v12"/></symbol>
+  <symbol id="forward" viewBox="0 0 24 24"><path d="M19 5v14M5 19l11-7L5 5z"/></symbol>
+  <symbol id="climate" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m10 12-1-4 4-1M4 13l4 1-1 4M17 6l-1 4 4 1"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
 </svg>
