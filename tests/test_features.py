@@ -161,6 +161,107 @@ def test_bad_command_grid_rejected_before_creation(tmp_path, monkeypatch):
         assert not client.get("/api/remotes").json()
 
 
+def test_stale_pages_cannot_send_keys_tests_or_macros(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    send = AsyncMock()
+    monkeypatch.setattr(Broker, "send", send)
+    with TestClient(create_app(tmp_path, peer="testclient")) as client:
+        body = {"name": "TV", "device": "IR-01", "revision": 1, "buttons": [key(NEC)]}
+        uid = client.post("/api/virtual", json=body).json()["id"]
+        url = f"/api/remotes/{uid}"
+        layout = client.get(url).json()
+        layout.pop("id")
+        button = layout["buttons"][0]
+        ref = {"remote_id": uid, "button_id": button["id"]}
+        action = {**ref, "revision": 1}
+        macro = client.post("/api/macros", json={"name": "Cinema", "steps": [ref]}).json()["id"]
+        start = f"/api/macros/{macro}/run"
+        # A stale 0.4.0 tab must not be able to submit an old packet directly.
+        packet = {"device": "IR-01", "code": NEC}
+        assert client.post("/api/send", json=packet).status_code == 422
+        assert client.post("/api/send", json={**action, "code": RAW}).status_code == 204
+        assert send.await_args.args[0].code.model_dump() == NEC
+        send.reset_mock()
+        button.update(confirm=True, code=RAW)
+        assert client.put(url, json=layout).status_code == 204
+        assert client.post("/api/send", json=action).status_code == 412
+        assert client.post("/api/test", json={**action, **packet}).status_code == 412
+        assert client.post(start, json={"revision": 1, "remotes": {uid: 1}}).status_code == 412
+        assert client.post(start, json={"revision": 1, "remotes": {uid: 2}}).status_code == 409
+        assert client.post(start, json={"revision": 2, "remotes": {uid: 2}}).status_code == 412
+        assert client.post("/api/send", json={**action, "revision": 2}).status_code == 409
+        send.assert_not_awaited()
+        assert client.post("/api/send", json={**action, "revision": 2, "confirmed": True}).status_code == 204
+        assert send.await_args.args[0].code.model_dump() == RAW
+
+
+def test_activities_keep_references_and_survive_restore(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    app = create_app(tmp_path, peer="testclient")
+    with TestClient(app) as client:
+        for name in ("TV", "Audio"):
+            client.post("/api/virtual", json={"name": name, "device": "IR-01", "revision": 1,
+                                              "buttons": [key(NEC), key(None)]}).raise_for_status()
+        audio, tv = client.get("/api/remotes").json()
+        refs = [{"remote_id": r["id"], "button_id": r["buttons"][0]["id"]} for r in (tv, audio)]
+        mid = client.post("/api/macros", json={"name": "Film", "steps": refs[:1]}).json()["id"]
+        old = client.get("/api/archive").content
+        controls = [dict(refs[0], slot="ok"), dict(refs[1], slot="plus")]
+        activity = {"name": "Cinema", "room": "Sala", "kind": "cinema", "controls": controls, "macro_id": mid}
+        path = "/api/activities"
+        assert client.post(path, json={**activity, "controls": controls * 2}).status_code == 422
+        controls[1]["button_id"] = audio["buttons"][1]["id"]
+        assert client.post(path, json=activity).status_code == 409
+        controls[1]["button_id"] = refs[1]["button_id"]
+        uid = client.post(path, json=activity).json()["id"]
+        backup = client.get("/api/archive").content
+        unrelated = client.post("/api/macros", json={"name": "Altro", "steps": refs[1:]}).json()["id"]
+        action = {"revision": 1, "activity_id": uid, "activity_revision": 1, "remotes": {audio["id"]: 1}}
+        assert client.post(f"/api/macros/{unrelated}/run", json=action).status_code == 409
+        assert client.delete(f"/api/macros/{mid}?revision=1").status_code == 409
+        assert client.delete(f"/api/remotes/{audio['id']}?revision=1").status_code == 409
+        assert client.put(f"{path}/{uid}", json=activity).status_code == 204
+        assert client.put(f"{path}/{uid}", json=activity).status_code == 409
+        assert client.post("/api/send", json={**refs[0], "revision": 1, "activity_id": uid,
+                                             "activity_revision": 1}).status_code == 412
+        bad = io.BytesIO()
+        with ZipFile(io.BytesIO(backup)) as src, ZipFile(bad, "w") as dest:
+            data = json.loads(src.read("manifest.json"))
+            data["activities"][0]["controls"][1]["button_id"] = "0" * 32
+            dest.writestr("manifest.json", json.dumps(data))
+        assert client.post("/api/archive?mode=restore", content=bad.getvalue()).status_code == 400
+        assert client.get(path).json()[0]["revision"] == 2
+        assert client.post("/api/archive?mode=restore", content=old).status_code == 204
+        assert client.get(path).json() == []
+        assert client.post("/api/archive?mode=restore", content=backup).status_code == 204
+    with TestClient(app) as client:
+        restored, = client.get(path).json()
+        revision = restored.pop("revision")
+        assert restored == {**activity, "id": uid}
+        assert client.delete(f"{path}/{uid}?revision=2").status_code == 409
+        assert client.delete(f"{path}/{uid}?revision={revision}").status_code == 204
+
+
+def test_draft_recovery_does_not_replace_newer_layout(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
+    with TestClient(create_app(tmp_path, peer="testclient")) as client:
+        uid = client.post("/api/remotes?name=TV&device=IR-01", content=photo()).json()["id"]
+        path = f"/api/remotes/{uid}"
+        saved = {"name": "TV", "device": "IR-01", "revision": 1, "display": {"alias": "Smart TV"},
+                 "buttons": [key(NEC, favorite=True, expose=True)]}
+        assert client.put(path, json=saved).status_code == 204
+        current = client.get(path).json()
+        saved["buttons"][0].update(code=RAW, id=current["buttons"][0]["id"])
+        result = client.post(path + "/recover", json=saved)
+        copy, kept = client.get("/api/remotes").json()
+        assert kept == current and copy["id"] == result.json()["id"] != uid
+        assert copy["display"]["alias"] != current["display"]["alias"]
+        assert client.get(f"/api/remotes/{copy['id']}/image").content == client.get(path + "/image").content
+        recovered, = copy["buttons"]
+        assert recovered["id"] != current["buttons"][0]["id"] and recovered["code"] == RAW
+        assert not recovered["favorite"] and not recovered["expose"]
+
+
 def test_playback_validates_the_expanded_packet():
     tx = Transmission(device="IR-01", code=RAW, gap_ms=25, repeats=1)
     assert tx.adjusted(tx.code).timings == FRAME + ([-25000] + FRAME) * 3

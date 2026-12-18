@@ -79,7 +79,11 @@ export class Pad {
       const el = event.target.closest(".key");
       if (!el) return;
       const index = Number(el.dataset.index);
-      if (this.editing && event.detail === 0) this.select(index);
+      if (this.editing && event.detail === 0) {
+        this.select(index);
+        this.center();
+        layer.children[index].focus({ preventScroll: true });
+      }
     };
     document.addEventListener("keydown", event => {
       if (event.key !== "Escape" || $("dialog[open]")) return;
@@ -102,7 +106,7 @@ export class Pad {
     remote.display ||= {};
     view.classList.toggle("editing", editing);
     view.classList.toggle("virtual", !!remote.display.virtual);
-    $("#remote-title").disabled = !editing;
+    $("#remote-title").disabled = view.classList.contains("previewing");
     view.classList.remove("revealed");
     $("#reveal").setAttribute("aria-pressed", "false");
     this.selected = editing && remote.buttons.length ? Math.min(selected, remote.buttons.length - 1) : -1;
@@ -112,6 +116,7 @@ export class Pad {
   mode(commands, save = true) {
     stopHold();
     this.commands = !!commands;
+    $("#commands-mode span").textContent = "Comandi";
     view.classList.toggle("command-mode", this.commands);
     $("#commands-mode").setAttribute("aria-pressed", this.commands);
     $("#photo-mode").setAttribute("aria-pressed", !this.commands);
@@ -138,7 +143,7 @@ export class Pad {
   }
 
   get key() {
-    return this.remote.buttons[this.selected];
+    return this.remote?.buttons[this.selected];
   }
 
   select(index) {
@@ -151,7 +156,10 @@ export class Pad {
       $("#board").replaceChildren();
       layer.replaceChildren(...this.remote.buttons.map((key, i) => {
         const el = keyElement(key, i, i === index);
-        if (!this.editing) bindKey(el, this.remote, key, prefs.haptic);
+        if (!this.editing) {
+          el.hidden = prefs.readyOnly && !key.code;
+          bindKey(el, this.remote, key, prefs.haptic);
+        }
         return el;
       }));
       if (this.editing) this.overlaps();
@@ -196,6 +204,9 @@ export class Pad {
     const scale = this.scale;
     stage.style.width = `${photo.naturalWidth * ratio * scale}px`;
     stage.style.height = `${photo.naturalHeight * ratio * scale}px`;
+    const small = !this.editing && this.remote.buttons.some(k => (!prefs.readyOnly || k.code) &&
+      Math.min(k.w * photo.naturalWidth, k.h * photo.naturalHeight) * ratio * scale < 24);
+    $("#commands-mode span").textContent = small ? "Usa Comandi" : "Comandi";
     $("#fit").textContent = `${Math.round(scale * 100)}%`;
     $("#minus").disabled = scale <= 1;
     $("#plus").disabled = scale >= levels.at(-1);
@@ -205,7 +216,16 @@ export class Pad {
     if (!this.key) return;
     if (this.commands) {
       $(`.command[data-index="${this.selected}"]`)?.scrollIntoView({ block: "nearest" });
-    } else this.zoom(this.level);
+    } else if (!this.enlargeSmall()) this.zoom(this.level);
+  }
+
+  enlargeSmall() {
+    if (!prefs.autoZoom || !this.editing || this.commands || !this.key || !stage.offsetWidth) return false;
+    const size = Math.min(stage.offsetWidth * this.key.w, stage.offsetHeight * this.key.h);
+    if (size >= 32 || this.scale >= 6) return false;
+    const level = levels.findIndex(n => n * size / this.scale >= 42);
+    this.zoom(level < 0 ? levels.length - 1 : level);
+    return true;
   }
 
   zoom(level) {
@@ -411,6 +431,7 @@ export class Pad {
     }
     this.gesture = null;
     this.select(cancelled ? this.selected : g.index);
+    if (!cancelled && !g.creating && !g.corner) this.enlargeSmall();
   }
 
 }

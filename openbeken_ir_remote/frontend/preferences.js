@@ -1,9 +1,10 @@
-import { $, dragHandle, icon, notify } from "./ui.js";
+import { $, dragHandle, icon, notify, words } from "./ui.js";
 
 const storage = "openbeken-ir-interface";
 const sections = [...$("#sections").children].map(el => el.id);
 export const prefs = {
   theme: "auto", accent: "#5944d9", usage: "normal", haptic: 16, reopen: false,
+  readyOnly: false, autoZoom: true, folded: {}, lastActivity: "",
   order: [], pinned: [], recent: [], modes: {}, sections, closed: [], list: false, sort: "custom",
 };
 try {
@@ -73,6 +74,8 @@ export function interfaceSettings(refresh) {
   keepAwake();
   const list = $("#section-order");
   $("#preferences").onclick = () => {
+    $("#ready-only").checked = prefs.readyOnly;
+    $("#auto-zoom").checked = prefs.autoZoom;
     for (const id of ["theme", "accent", "usage", "haptic"]) $(`#${id}`).value = prefs[id];
     $("#reopen").checked = prefs.reopen;
     list.replaceChildren(...prefs.sections.map(id => {
@@ -100,6 +103,8 @@ export function interfaceSettings(refresh) {
     for (const id of ["theme", "accent", "usage"]) prefs[id] = $(`#${id}`).value;
     prefs.haptic = Number($("#haptic").value);
     prefs.reopen = $("#reopen").checked;
+    prefs.readyOnly = $("#ready-only").checked;
+    prefs.autoZoom = $("#auto-zoom").checked;
     prefs.sections = [...list.children].map(row => row.dataset.id);
     savePrefs();
     appearance();
@@ -114,9 +119,10 @@ export function ordered(remotes, query = "", category = "") {
   const rank = ids => new Map(ids.map((id, i) => [id, i]));
   const positions = rank(prefs.sort === "recent" ? prefs.recent : prefs.order);
   const pinned = new Set(prefs.pinned);
+  const matches = words(query);
   return remotes.filter(({ name, device, display: d }) =>
     (!category || category === `room:${d.room}` || category === `category:${d.category}`) &&
-    [name, device, d.alias, d.room, d.category].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
+    matches(name, device, d.alias, d.room, d.category))
     .sort((a, b) => {
       if (pinned.has(a.id) !== pinned.has(b.id)) return pinned.has(a.id) ? -1 : 1;
       if (prefs.sort === "name") return a.name.localeCompare(b.name, "it");

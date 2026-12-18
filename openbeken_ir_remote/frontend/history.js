@@ -1,4 +1,4 @@
-import { $, chooseAction, notify } from "./ui.js";
+import { $, api, chooseAction, notify } from "./ui.js";
 
 // Keep pending layouts local to this browser. An interrupted session must
 // never silently overwrite another user's saved revision.
@@ -58,22 +58,34 @@ export class History {
     this.future = [];
     this.saved = this.current = snapshot(remote, 0);
     $("#draft-info").textContent = "Le bozze si salvano automaticamente in questo browser.";
+    let draft;
     try {
-      const draft = await access(store => store.get(remote.id));
-      if (draft) {
-        const copy = unpack(draft);
-        if (copy.revision !== remote.revision) {
-          notify("Bozza non caricata: il telecomando è stato aggiornato.");
-        } else {
-          const action = await chooseAction("Riprendere la bozza?",
-            "Ci sono modifiche non salvate su questo dispositivo.", "Riprendi", true);
-          if (action === "yes") return copy;
-          if (action !== "discard") return null;
-          await discard(remote.id);
-        }
-      }
+      draft = await access(store => store.get(remote.id));
     } catch {
       $("#draft-info").textContent = "Bozze non disponibili in questo browser. Premi Salva prima di uscire.";
+    }
+    if (draft) {
+      const copy = unpack(draft);
+      const conflict = copy.revision !== remote.revision;
+      const action = conflict
+        ? await chooseAction("Il telecomando è cambiato",
+          `Recupera “${copy.name}” (${copy.buttons.length} tasti) in un nuovo telecomando senza modificare “${remote.name}”. ` +
+          "La copia usa la foto della bozza se modificata, altrimenti quella attuale. Preferiti e pubblicazioni disattivati.",
+          "Crea copia", true)
+        : await chooseAction("Riprendere la bozza?",
+          "Ci sono modifiche non salvate su questo dispositivo.", "Riprendi", true);
+      if (action === "yes") {
+        if (!conflict) return copy;
+        const { id, ...body } = copy;
+        const recovered = await api(`remotes/${id}/recover`, "POST", body);
+        const restored = await api(`remotes/${recovered.id}`);
+        await discard(id);
+        this.saved = this.current = snapshot(restored, 0);
+        notify("Bozza recuperata come copia indipendente.");
+        return restored;
+      }
+      if (action !== "discard") return null;
+      await discard(remote.id);
     }
     return structuredClone(remote);
   }
@@ -112,8 +124,10 @@ export class History {
       if (this.dirty) await access(store => store.put(value, id));
       else await discard(id);
       $("#draft-info").textContent = this.dirty ? "Bozza salvata in questo browser." : "Nessuna modifica in sospeso.";
+      return true;
     } catch {
       $("#draft-info").textContent = "Bozza non salvata. Premi Salva prima di uscire.";
+      return false;
     }
   }
 }

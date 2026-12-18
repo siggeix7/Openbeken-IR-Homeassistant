@@ -1,0 +1,279 @@
+/* Global controls stay inside the Ingress viewport, including its safe area. */
+body {
+  --dock: calc(64px + env(safe-area-inset-bottom));
+  --macro: 0px;
+}
+body:has(> #macro-status.running) { --macro: 58px }
+body:has(#dock[hidden], #workspace:is(.editing, .previewing, .expanded):not([hidden])) { --dock: 0px }
+#dock {
+  position: fixed; inset: auto 0 0; height: var(--dock); z-index: 4; display: flex;
+  justify-content: center; padding: 5px 8px calc(5px + env(safe-area-inset-bottom)); gap: 5px;
+  border-top: 1px solid var(--line); background: var(--paper); box-shadow: 0 -3px 14px #131c3706;
+}
+body:has(#activities:not([hidden]), #workspace:is(.editing, .previewing, .expanded):not([hidden])) #dock { display: none }
+#dock button, #activity-tabs button {
+  flex: 1; background: transparent; border-color: transparent; color: var(--soft);
+  min-width: 0; max-width: 190px; font-size: 15px; padding: 5px;
+}
+body:has(#library:not([hidden])) #go-library, #activity-tabs button[aria-pressed=true],
+#dock button:hover, #activity-tabs button:hover { color: var(--accent); background: var(--wash) }
+#library { padding-bottom: var(--dock) }
+#workspace { height: calc(100dvh - var(--dock) - var(--macro)) }
+#workspace.expanded { top: var(--macro) }
+#workspace:not(.expanded) #full-favorites, .previewing #full-favorites, .previewing #remote-title .play-only { display: none }
+.expanded.command-mode:not(.editing, .previewing) .tools:has(#full-favorites) {
+  display: flex; padding: 2px; position: absolute; right: 12px; bottom: 8px;
+}
+.expanded.command-mode:not(.editing) #board { padding-bottom: 60px }
+#macro-status.running {
+  position: sticky; top: 0; z-index: 7; height: 58px; margin: 0; border-radius: 0;
+  padding: 6px max(14px, (100% - 920px) / 2); gap: 10px; box-shadow: var(--shadow);
+}
+#macro-status.running span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#macro-status.running button { background: var(--danger-bg); color: var(--danger) }
+dialog #macro-status.running { top: -24px; margin: -16px -12px 12px; padding: 6px; border-radius: 12px }
+body:has(#macro-status.running) #start-activity { display: none }
+body:has(#macro-status.running) #macro-list .tile button:first-child { opacity: .6 }
+body:has(#library:not([hidden]), #activities:not([hidden])) > #toast { bottom: calc(var(--dock) + 10px) }
+#preview-banner {
+  flex: none; justify-content: center; gap: 16px; padding: 5px 10px;
+  background: var(--wash); color: var(--accent); font-size: 13px;
+}
+#preview-banner:has(:checked) { background: var(--danger-bg); color: var(--danger) }
+#preview-banner label { gap: 6px; min-height: 34px; font-size: 13px }
+#quick-body, #simulation, #quick-body button, .pick-key, #pick-keys button { overflow-wrap: anywhere }
+#quick-body .tile :is(small, strong) { white-space: normal }
+#simulation { background: var(--wash); color: var(--accent); padding: 12px; border-radius: 12px; font-size: 14px }
+.pick-key, #pick-keys button { display: block; text-align: left; padding: 9px 10px; flex: 1 }
+.pick-key small, #pick-keys small { font-size: 12px; margin-top: 3px; font-weight: 450 }
+.step .row > strong { flex: 0 0 19px }
+.step .row > .handle { width: 26px }
+.step button.icon { width: 34px; flex-basis: 34px }
+.step .pick-key strong { width: auto }
+.step .row { gap: 2px }
+#picker select { padding-inline: 5px }
+#key-tabs { gap: 4px; background: var(--page); border-radius: 13px; padding: 4px }
+#key-tabs button { flex: 1 1 auto; padding: 4px 6px; min-height: 40px; font-size: 13px; background: transparent; border: 0 }
+#key-tabs button[aria-pressed=true] { background: var(--paper); box-shadow: var(--shadow) }
+#nudge button { flex: 1; padding-inline: 4px }
+#key-playback summary { display: none }
+#key-playback summary + .stack { margin: 0 }
+#workspace .group-toggle {
+  font: inherit; color: inherit; margin: 0; padding: 0 3px; min-height: 34px;
+  overflow-wrap: anywhere; text-align: left; gap: 6px;
+}
+.group-toggle .glyph { margin: 0; width: 16px; height: 16px; opacity: .8 }
+.group-toggle[aria-expanded=false] .glyph { transform: rotate(-90deg) }
+.volume h3 { display: flex; justify-content: center; align-items: center }
+.volume:has(.controls[hidden]) { padding-block: 6px }
+.volume:has(.controls[hidden]) h3 { margin: 0 }
+#workspace .power:has(.controls[hidden]) { display: block }
+#remote-title .play-only { flex: none }
+#remote-title small { display: flex; white-space: pre }
+#remote-status span { overflow: hidden; text-overflow: ellipsis }
+#remote-status span:last-child { flex-shrink: 0; max-width: 100% }
+
+/* Activities: a reading area, with the audio controls always within reach. */
+#activities { --key-bg: color-mix(in srgb, var(--page) 93%, var(--ink) 2%); --tab-height: 0px }
+.activity-header {
+  border-bottom: 1px solid var(--line); background: var(--paper); padding: 9px max(14px, (100% - 1010px) / 2);
+}
+.activity-header strong { font-size: 19px; letter-spacing: -.045em }
+.activity-layout {
+  width: min(100% - 44px, 1000px); margin: 25px auto 0; display: grid;
+  grid-template-columns: 252px minmax(0, 1fr); gap: 26px; align-items: start;
+  padding-bottom: calc(var(--tab-height) + 10px);
+}
+.activity-layout aside { position: sticky; top: calc(var(--macro) + 14px) }
+#activity-tabs, #sequence-info, .activity-main, .activity-volume {
+  background: var(--paper); border: 1px solid var(--line); padding: 20px; border-radius: 22px; box-shadow: var(--shadow);
+}
+#activity-tabs { display: grid; gap: 5px; padding: 14px; max-height: 50dvh; overflow: auto }
+#activity-tabs button {
+  min-height: 50px; border-radius: 14px; justify-content: start; gap: 12px; padding: 10px 12px;
+  max-width: none; text-align: left; overflow-wrap: anywhere;
+}
+#sequence-info { margin-top: 16px; max-height: 33dvh; overflow: auto }
+#sequence-info h3 { font-size: 17px; margin-bottom: 12px; overflow-wrap: anywhere }
+#sequence-info small { margin-top: 6px; overflow-wrap: anywhere }
+#activity-heading { margin: 0 0 16px; gap: 8px }
+#activity-heading > div { min-width: 0 }
+#activity-title { font-size: 29px; overflow-wrap: anywhere }
+#activity-filter {
+  width: auto; max-width: 100%; background: var(--page); color: var(--accent); padding: 0;
+  border: 0; font-size: 15px; font-weight: 650; min-height: 32px; opacity: 1;
+}
+#activity-filter:disabled { appearance: none }
+#start-activity { min-height: 48px; flex: none; max-width: 45% }
+#start-activity span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#activity-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+#activity-controls { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; align-items: start }
+.activity-main { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere }
+.device-head i {
+  flex: none; display: grid; place-items: center; color: var(--accent); background: var(--wash);
+  width: 39px; height: 39px; border-radius: 13px;
+}
+.device-head > div { min-width: 0; overflow-wrap: anywhere }
+.device-head h2 { font-size: 19px }
+.device-head small { margin-top: 1px; line-height: 1.3 }
+.activity-key {
+  min-width: 0; min-height: 48px; background: var(--key-bg); border-radius: 14px;
+  display: flex; flex-direction: column; font-size: 14px; gap: 4px; overflow-wrap: anywhere; padding: 8px;
+}
+.activity-key > .glyph { width: 23px; height: 23px }
+.device-head .activity-key {
+  flex: 0 0 44px; margin-left: auto; min-height: 44px; height: 44px; border-radius: 50%;
+  background: var(--danger-bg); color: var(--danger); border-color: transparent;
+}
+.navigation { display: grid; grid-template-columns: 1fr min(48%, 212px) 1fr; gap: 16px; align-items: center }
+.navigation.simple { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.flank { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr) }
+.flank .activity-key { min-height: 71px }
+.flank .glyph, .extra-keys .glyph { color: var(--accent) }
+.direction-pad {
+  grid-column: 1/-1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  aspect-ratio: 1; border-radius: 50%; padding: 5px; background: var(--page);
+  box-shadow: inset 0 0 0 1px var(--line), 0 5px 15px #1011360c;
+}
+.navigation .direction-pad { grid-column: 2 }
+.controls .direction-pad { width: min(94%, 230px); justify-self: center }
+#workspace .direction-pad button, .direction-pad .activity-key {
+  border-radius: 50%; padding: 0; min-height: 0; border: 0; background: transparent;
+}
+.direction-pad .glyph { width: 25px; height: 25px; color: var(--ink) }
+[data-direction=up] { grid-area: 1 / 2 }
+[data-direction=left] { grid-area: 2 / 1 }
+[data-direction=right] { grid-area: 2 / 3 }
+[data-direction=down] { grid-area: 3 / 2 }
+#workspace .direction-pad [data-direction=ok], .direction-pad [data-direction=ok] {
+  grid-area: 2 / 2; background: var(--brand); color: var(--on-brand); font-size: 17px; box-shadow: 0 4px 10px #5143ac44;
+}
+.player, .rocker, .extra-keys { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px }
+.player:empty, .rocker:empty, .extra-keys:empty { display: none }
+.player [data-slot=play] { background: var(--wash); color: var(--accent); border-color: transparent }
+.player [data-slot=next], .rocker [data-slot=plus] { grid-column: 3 }
+.player [data-slot=play], .rocker [data-slot=mute] { grid-column: 2 }
+.extra-keys .activity-key { min-height: 75px }
+.activity-volume {
+  position: sticky; bottom: calc(var(--tab-height) + 6px); color: white; border: 0;
+  background: radial-gradient(ellipse at 60% 140%,#5747ab 0%,transparent 65%),linear-gradient(130deg,#2c2d4d,#19192f);
+  padding: 16px 21px 20px; display: grid; gap: 12px; z-index: 1; overflow-wrap: anywhere;
+}
+.activity-volume .device-head i { background: #ffffff10; color: #96f4d8 }
+.activity-volume .device-head small { color: #d3d5ec; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.activity-volume .device-head button { color: #ffb1b8; background: #ffffff0f }
+.rocker { grid-template-columns: 1fr .8fr 1fr }
+.rocker button { background: #ffffff10; border-color: #ffffff22; min-height: 76px; color: white }
+.rocker button:not([data-slot=mute]) .glyph { width: 31px; height: 31px }
+.rocker .flash, .activity-volume button:not(:disabled):hover { background: #ffffff25; color: white }
+@media (min-height: 620px) {
+  #workspace:not(.editing) .panel > .dial { position: sticky; top: 0; z-index: 1 }
+  #board:has(.dial) { scroll-padding-top: 195px }
+  #board:has(.dial) ~ #sent { z-index: 2 }
+}
+#activity-sent {
+  position: fixed; top: calc(var(--macro) + 11px); left: 50%; transform: translateX(-50%); pointer-events: none;
+  border-radius: 16px; background: #242543f2; color: white; padding: 9px 14px; font-size: 13px;
+  z-index: 5; max-width: 82%; width: max-content; overflow-wrap: anywhere;
+}
+.assignment > span { flex-basis: 26%; font-size: 14px; font-weight: 600 }
+.assignment .icon { width: 36px; flex-basis: 36px }
+.assignment button.pick-key { font-size: 13px }
+:root:not([data-usage=normal]) :is(#new-activity, #edit-activity, #empty .new-remote, #empty .setup),
+:root[data-usage=normal] #empty .usage-only { display: none }
+:root[data-usage=wall] .activity-key:not([data-direction], .device-head button) { min-height: 80px; font-size: 17px }
+@media (max-width: 850px) {
+  #activities { --tab-height: calc(64px + env(safe-area-inset-bottom)) }
+  .activity-header { padding: 4px 10px; gap: 6px }
+  .activity-header strong { font-size: 17px }
+  .activity-header img { width: 28px; height: 28px }
+  .activity-header .icon { width: 36px; flex-basis: 36px }
+  .activity-layout { display: block; width: min(100% - 28px, 560px); margin: 8px auto 0 }
+  .activity-layout aside { position: static }
+  #activity-tabs {
+    display: flex; position: fixed; inset: auto 0 0; height: var(--tab-height); z-index: 5; border-radius: 0;
+    padding: 5px max(10px, (100% - 560px) / 2) calc(5px + env(safe-area-inset-bottom)); border-width: 1px 0 0;
+  }
+  #activity-tabs button, #dock button {
+    flex-direction: column; justify-content: center; font-size: 12px; padding: 4px; gap: 3px; text-align: center;
+  }
+  #activity-tabs button { flex: 1 0 84px; min-width: min-content; white-space: nowrap; padding-inline: 8px }
+  #activity-tabs:empty, #sequence-info { display: none }
+  #activity-heading { gap: 5px; margin-bottom: 10px }
+  #activity-title { font-size: 24px }
+  #activity-filter { font-size: 14px; min-height: 27px }
+  #start-activity { min-height: 44px; padding-inline: 12px }
+  #activity-controls { gap: 11px }
+  .activity-main, .activity-volume { padding: 13px; gap: 11px; border-radius: 20px }
+  .device-head { gap: 8px }
+  .device-head h2 { font-size: 17px }
+  .device-head small { font-size: 12px }
+  .device-head i { width: 35px; height: 35px }
+  .navigation { grid-template-columns: 1fr min(48%,190px) 1fr; gap: 10px }
+  .direction-pad { padding: 3px }
+  .direction-pad .glyph { height: 22px; width: 22px }
+  .flank { gap: 8px }
+  .flank .activity-key { font-size: 12px; padding: 5px 1px; min-height: 62px }
+  .player, .rocker, .extra-keys { gap: 8px }
+  .player button { min-height: 45px }
+  .rocker button { min-height: 66px; padding: 5px }
+  .extra-keys .activity-key { padding: 6px 3px; min-height: 66px; font-size: 13px }
+}
+@media (max-width: 640px) {
+  dialog #macro-status.running { top: -19px }
+  .step { padding: 7px }
+  .step .pick-key { padding: 7px 5px }
+  .step .row > .handle { width: 23px }
+  .assignment { gap: 4px }
+  .assignment > span { font-size: 13px }
+  .panel h3:has(.group-toggle) { margin-bottom: 3px }
+  .panel:has(.group-toggle) { gap: 12px }
+  #workspace .group-toggle { font-size: 15px }
+}
+@media (max-width: 375px), (max-width: 540px) and (max-height: 665px) {
+  .activity-header strong { font-size: 15px }
+  .activity-header img { display: none }
+  .activity-header { padding: 0 6px }
+  .activity-layout { width: calc(100% - 20px); margin-top: 0 }
+  #activity-heading { margin-bottom: 4px }
+  #activity-title { font-size: 20px }
+  #start-activity { gap: 5px; padding-inline: 8px; font-size: 13px }
+  #activity-filter { min-height: 24px }
+  .activity-main, .activity-volume { gap: 5px; padding: 8px 10px }
+  .navigation { gap: 5px; grid-template-columns: 1fr min(48%,134px) 1fr }
+  .direction-pad { padding: 0 }
+  .flank .activity-key, .rocker button { min-height: 53px; padding: 4px; gap: 1px }
+  #key-tabs { gap: 0; padding: 2px }
+  #key-tabs button { padding: 3px; font-size: 12px }
+  .step .row > .handle { display: none }
+}
+@media (max-height: 510px) and (min-width: 541px) {
+  body { --dock: calc(49px + env(safe-area-inset-bottom)) }
+  #dock { padding-top: 1px; padding-bottom: env(safe-area-inset-bottom) }
+  #dock button { flex-direction: row; font-size: 13px; gap: 5px }
+  #remote-title strong { -webkit-line-clamp: 1; font-size: 15px }
+  #remote-status { line-height: 1.25 }
+  #activities { --tab-height: calc(50px + env(safe-area-inset-bottom)) }
+  .activity-layout { margin: 0 auto; width: calc(100% - 24px); display: block }
+  .activity-header { padding: 2px 6px; gap: 4px }
+  .activity-header strong, .activity-header img { display: none }
+  #activity-heading { position: absolute; top: calc(2px + var(--macro)); left: 55px; right: 158px; margin: 0 }
+  #activity-heading > div { display: flex; flex-direction: row-reverse; gap: 8px; align-items: center }
+  #activity-filter { max-width: 120px; min-height: 35px }
+  #activity-title { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #start-activity { min-height: 42px }
+  #activity-controls:has(.activity-volume):has(.activity-main) { grid-template-columns: 1.15fr 1fr }
+  #activity-controls { margin-top: 6px }
+  .activity-main, .activity-volume { padding: 9px 12px; gap: 6px }
+  .activity-volume { top: calc(var(--macro) + 8px); bottom: auto }
+  .navigation { grid-template-columns: 1fr min(45%, 148px) 1fr; gap: 8px }
+  .flank .activity-key { min-height: 51px; padding: 4px 0; font-size: 12px }
+  .player button { min-height: 44px }
+  #activity-tabs {
+    display: flex; position: fixed; inset: auto 0 0; height: var(--tab-height); z-index: 4; border-radius: 0;
+    padding: 2px 8px env(safe-area-inset-bottom); border-width: 1px 0 0;
+  }
+  .activity-layout aside { position: static }
+  #sequence-info { display: none }
+  #activity-tabs button { flex: 1 0 auto; min-height: 44px; flex-direction: row; justify-content: center; font-size: 13px }
+}

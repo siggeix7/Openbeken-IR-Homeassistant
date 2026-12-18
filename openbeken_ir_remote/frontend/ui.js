@@ -1,5 +1,18 @@
 export const $ = (selector) => document.querySelector(selector);
 
+export function words(query) {
+  const normalize = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("−", "-");
+  const terms = normalize(query.trim()).split(/\s+/);
+  return (...fields) => {
+    const text = normalize(fields.join(" "));
+    return terms.every(word => text.includes(word));
+  };
+}
+
+export function remoteTitle(remote) {
+  return [remote.display.alias || remote.name, remote.display.room, remote.device].filter(Boolean).join(" · ");
+}
+
 export function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, "0")).join("");
 }
@@ -29,7 +42,7 @@ const toast = $("#toast");
 let timer;
 export function notify(message, error = false) {
   const open = [...document.querySelectorAll("dialog[open]")];
-  (open.at(-1) || document.fullscreenElement || document.body).append(toast);
+  (document.activeElement?.closest("dialog[open]") || open.at(-1) || document.fullscreenElement || document.body).append(toast);
   toast.textContent = message;
   toast.classList.toggle("error", error);
   toast.hidden = false;
@@ -42,8 +55,8 @@ export function chooseAction(question, consequence, action, drafts = false) {
   $("#question").textContent = question;
   $("#consequence").textContent = consequence;
   $("#yes").textContent = action;
-  $("#yes").className = ["Riprendi", "Invia"].includes(action) ? "primary" : "danger";
-  $("#confirmation [value=cancel]").textContent = drafts ? "Più tardi" : "Annulla";
+  $("#yes").className = drafts || action === "Invia" ? "primary" : "danger";
+  $("#confirmation [value=cancel]").textContent = drafts === true ? "Più tardi" : "Annulla";
   $("#confirmation [value=discard]").hidden = !drafts;
   dialog.returnValue = "";
   dialog.showModal();
@@ -69,9 +82,13 @@ export async function api(path, method = "GET", data = null) {
   if (response.ok && /^(image\/jpeg|application\/zip)/.test(response.headers.get("content-type"))) return response.blob();
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
+    if (response.status === 412) {
+      stopHold();
+      document.dispatchEvent(new Event("stale-playback"));
+    }
     if (typeof result?.detail === "string") throw new Error(result.detail);
     if (response.status === 422 && path.startsWith("macros")) throw new Error("Controlla i passi, i tempi di attesa e il nome della macro.");
-    if (response.status === 422 && path === "send") throw new Error("Sequenza non valida o troppo lunga. Riduci le pause o le ripetizioni.");
+    if (response.status === 422 && path === "test") throw new Error("Sequenza non valida o troppo lunga. Riduci le pause o le ripetizioni.");
     if (response.status === 422) throw new Error("Controlla i nomi, i campi e la posizione dei tasti.");
     throw new Error(`Richiesta non riuscita (${response.status}). Riapri l’app e riprova.`);
   }
@@ -113,13 +130,30 @@ export function repeatInterval(key) {
   return Math.max(240, Math.ceil(duration / 1000) + 60);
 }
 
-export async function transmit(device, { code, gap_ms = null, repeats = 0 }, test = false) {
-  await api("send", "POST", { device, code, gap_ms, repeats });
-  if (test) notify("Comando inviato a MQTT");
+export async function testSignal(remote, { code, gap_ms = null, repeats = 0 }, feedback = true) {
+  await api("test", "POST", { remote_id: remote.id, revision: remote.revision, device: remote.device, code, gap_ms, repeats });
+  if (feedback) notify("Comando inviato a MQTT");
+}
+
+export function activityRef(activity) {
+  return activity ? { activity_id: activity.id, activity_revision: activity.revision } : {};
+}
+
+export function transmit(remote, key, activity) {
+  return api("send", "POST", { remote_id: remote.id, revision: remote.revision,
+    button_id: key.id, confirmed: !!key.confirm, ...activityRef(activity) });
 }
 
 // One gesture at a time, including when a second finger starts a pinch on the photo.
 let active, sending = false, feedbackTimer;
+let busyDevices = new Set();
+export function macroDevices(devices) {
+  busyDevices = new Set(devices);
+  for (const el of document.querySelectorAll(".pressable[data-device]")) {
+    el.disabled = busyDevices.has(el.dataset.device);
+    if (el.disabled && active?.el === el) stopHold();
+  }
+}
 export function stopHold() {
   clearTimeout(active?.timer);
   active = null;
@@ -128,28 +162,40 @@ window.addEventListener("blur", stopHold);
 document.addEventListener("visibilitychange", stopHold);
 document.addEventListener("pointerdown", stopHold, true);
 
-export function bindKey(el, remote, key, vibration) {
+export function bindKey(el, remote, key, vibration, activity = null) {
   el.classList.add("pressable");
+  el.dataset.device = remote.device;
+  el.disabled = busyDevices.has(remote.device);
   el.oncontextmenu = event => event.preventDefault();
   async function press() {
-    if (!key.code) return notify("Tasto da programmare. Apri Modifica e scegli Apprendi.");
+    if (el.disabled) return;
+    const preview = el.closest("#workspace.previewing");
+    const simulate = preview && !$("#live-preview").checked;
+    if (!key.code && !simulate) return notify(document.documentElement.dataset.usage === "normal"
+      ? "Tasto da programmare. Apri Modifica e scegli Apprendi." : "Tasto non disponibile in modalità solo uso.");
     if (sending) return;
     sending = true;
     try {
-      if (key.confirm && !await confirmAction("Inviare il comando?", `${remote.name} · ${key.name}`, "Invia")) return;
+      if (!simulate && key.confirm &&
+          !await confirmAction("Inviare il comando?", `${remoteTitle(remote)} · ${key.name}`, "Invia")) return;
       el.classList.add("flash");
       setTimeout(() => el.classList.remove("flash"), 160);
       if (vibration) navigator.vibrate?.(vibration);
-      await transmit(remote.device, key);
-      if (el.closest("#workspace")) {
-        const info = $("#sent");
+      if (!simulate) {
+        if (preview) await testSignal(remote, key, false);
+        else await transmit(remote, key, activity);
+      }
+      if (toast.classList.contains("error")) toast.hidden = true;
+      if (el.closest("#workspace, #activities")) {
+        const info = $(activity ? "#activity-sent" : "#sent");
         info.hidden = false;
-        info.textContent = `${key.alias || key.name} · inviato a MQTT`;
+        info.textContent = `${key.alias || key.name} · ${simulate ? "simulazione" : "inviato a MQTT"}`;
         clearTimeout(feedbackTimer);
-        feedbackTimer = setTimeout(() => { info.hidden = true; }, 1200);
+        feedbackTimer = setTimeout(() => { $("#sent").hidden = $("#activity-sent").hidden = true; }, 1200);
       }
     } catch (error) {
       stopHold();
+      $("#sent").hidden = $("#activity-sent").hidden = true;
       notify(error.message, true);
     } finally {
       sending = false;

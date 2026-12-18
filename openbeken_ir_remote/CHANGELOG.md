@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- **Attività:** combina i tasti programmati di più telecomandi con i modelli Cinema, Musica e Personalizzato. Scegli stanza, comandi e macro di avvio facoltativa. Le attività sono condivise e incluse nel backup completo.
+- **Navigazione:** barra con accesso rapido a libreria, attività, preferiti e macro. Tocca il titolo per cambiare telecomando nella stessa stanza. Pad direzionale, volume accessibile durante lo scorrimento, gruppi richiudibili e filtro per i soli tasti programmati.
+- **Editor:** schede per le proprietà, zoom automatico facoltativo sui tasti piccoli, frecce di precisione, uscita con bozza e recupero dei conflitti come copia separata. L’anteprima ora simula i tocchi finché non attivi **Prova reale**.
+- **Ricerca e macro:** ricerca per parole in qualsiasi ordine, comandi identificati anche per stanza e dispositivo, selettore filtrabile, simulazione senza invii, avanzamento e **Interrompi** disponibili anche nei telecomandi e nelle finestre di dialogo.
+- **Correzioni:** blocco degli invii da schermate non aggiornate, gestione dei nomi lunghi in orizzontale, navigazione da tastiera e messaggi in modalità semplificata.
+- **Aggiornamento:** riapri la pagina sui dispositivi dopo l’aggiornamento. Foto, telecomandi, tasti, codici, macro, dispositivi e pubblicazioni vengono conservati. Compatibile con i backup ZIP precedenti.
+
 ## 0.4.0
 
 - **Foto e Comandi:** passa dalla fotografia ai pulsanti grandi con gruppi, icone, nomi brevi, colori, ordine e dimensioni personalizzabili. Su desktop puoi cambiare telecomando e usare i preferiti dalla barra laterale.

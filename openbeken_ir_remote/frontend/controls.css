@@ -120,9 +120,9 @@ button, select, input, .handle { -webkit-touch-callout: none }
 .editing .command:not(.unlearned)::after { content: ""; position: absolute; left: 9px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #13ba92 }
 .editing .command .handle { position: absolute; top: 0; right: -2px; width: 30px; color: inherit }
 .editing .command[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 1px }
-.panel .power:has(button:only-child) { display: flex; justify-content: space-between; align-items: center }
-.panel .power:has(button:only-child) h3 { margin: 0 }
-.power:has(button:only-child) .controls { display: flex; min-width: 0 }
+.panel .power:has(.controls > button:only-child) { display: flex; justify-content: space-between; align-items: center }
+.panel .power:has(.controls > button:only-child) h3 { margin: 0 }
+.power:has(.controls > button:only-child) .controls { display: flex; min-width: 0 }
 .power .command { color: var(--danger); background: var(--danger-bg); border-color: transparent; padding-inline: 16px }
 .power .command > .glyph { color: var(--tint, var(--danger)) }
 .editing .power .command { padding-inline: 26px }
@@ -209,8 +209,8 @@ button, select, input, .handle { -webkit-touch-callout: none }
   .editing .command .handle { height: 30px }
   .volume { padding: 13px 12px 17px }
   #workspace:not(.editing) .dial .controls { gap: 10px }
-  .panel .power:has(button:only-child) button { flex-direction: row; min-height: 46px }
-  .editing .panel .power:has(button:only-child) button { padding-right: 28px }
+  .panel .power:has(.controls > button:only-child) button { flex-direction: row; min-height: 46px }
+  .editing .panel .power:has(.controls > button:only-child) button { padding-right: 28px }
 }
 @media (max-width: 640px) {
   #sections { gap: 20px }
@@ -235,7 +235,7 @@ button, select, input, .handle { -webkit-touch-callout: none }
   .panel { padding: 13px; gap: 14px; max-width: 940px }
   #workspace:not(.editing) .panel { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
   #workspace:not(.editing) .panel .volume { grid-column: 1; grid-row: span 2 }
-  .panel .power:has(button:only-child) { grid-column: 1 }
+  .panel .power:has(.controls > button:only-child) { grid-column: 1 }
   .volume { padding: 10px }
   .panel h3 { margin-bottom: 6px; font-size: 14px }
   .controls { grid-auto-rows: minmax(52px, auto); gap: 6px }

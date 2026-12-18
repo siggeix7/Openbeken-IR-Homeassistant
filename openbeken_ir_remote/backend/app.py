@@ -19,12 +19,24 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from . import archives, images
-from .models import Device, Id, Macro, Name, Remote, RemoteEdit, Topic, Transmission
+from .models import (
+    Activity,
+    Device,
+    Id,
+    Macro,
+    Name,
+    Press,
+    Remote,
+    RemoteEdit,
+    RunMacro,
+    TestSignal,
+    Topic,
+)
 from .mqtt import LEARN_SECONDS, Broker
 from .store import Store
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 class IngressOnly:
@@ -139,8 +151,7 @@ def create_app(directory: Path, peer: str):
         return Response(store.image(uid, thumb), media_type="image/jpeg",
                         headers={"Cache-Control": "private, no-cache"})
 
-    @app.put("/api/remotes/{uid}", status_code=204)
-    async def update(uid: str, remote: RemoteEdit):
+    async def edited_image(remote):
         prepared = (None, None)
         if remote.photo is not None:
             async with image_lock:
@@ -151,8 +162,16 @@ def create_app(directory: Path, peer: str):
                 if len(data) > images.LIMIT:
                     raise HTTPException(413, images.TOO_LARGE)
                 prepared = await asyncio.to_thread(images.prepare, data)
-        store.update(uid, remote, prepared)
+        return prepared
+
+    @app.put("/api/remotes/{uid}", status_code=204)
+    async def update(uid: str, remote: RemoteEdit):
+        store.update(uid, remote, await edited_image(remote))
         broker.discovery.refresh()
+
+    @app.post("/api/remotes/{uid}/recover", status_code=201)
+    async def recover(uid: Id, remote: RemoteEdit):
+        return {"id": store.recover(uid, remote, await edited_image(remote))}
 
     @app.post("/api/remotes/{uid}/duplicate", status_code=201)
     async def duplicate(uid: str):
@@ -162,6 +181,22 @@ def create_app(directory: Path, peer: str):
     async def delete(uid: str, revision: int):
         store.delete(uid, revision)
         broker.discovery.refresh()
+
+    @app.get("/api/activities")
+    async def activities():
+        return store.activities()
+
+    @app.post("/api/activities", status_code=201)
+    async def add_activity(activity: Activity):
+        return {"id": store.save_activity(activity)}
+
+    @app.put("/api/activities/{uid}", status_code=204)
+    async def edit_activity(uid: Id, activity: Activity):
+        store.save_activity(activity, uid)
+
+    @app.delete("/api/activities/{uid}", status_code=204)
+    async def delete_activity(uid: Id, revision: int):
+        store.delete_activity(uid, revision)
 
     @app.get("/api/macros")
     async def macros():
@@ -184,8 +219,8 @@ def create_app(directory: Path, peer: str):
         broker.discovery.refresh()
 
     @app.post("/api/macros/{uid}/run", status_code=204)
-    async def start_macro(uid: Id):
-        broker.runner.start(uid)
+    async def start_macro(uid: Id, action: RunMacro):
+        broker.runner.start(uid, action)
 
     @app.post("/api/macros/stop", status_code=204)
     async def stop_macro():
@@ -218,7 +253,12 @@ def create_app(directory: Path, peer: str):
                 broker.discovery.refresh()
 
     @app.post("/api/send", status_code=204)
-    async def send(body: Transmission):
+    async def send(body: Press):
+        await broker.send(store.press(body))
+
+    @app.post("/api/test", status_code=204)
+    async def test(body: TestSignal):
+        store.check_remote(body.remote_id, body.revision)
         await broker.send(body)
 
     @app.websocket("/api/monitor")

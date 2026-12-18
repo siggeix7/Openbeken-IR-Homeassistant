@@ -1,15 +1,18 @@
-import { $, api, confirmAction, describe, icon, notify, run, stopHold, transmit } from "./ui.js";
+import { $, api, chooseAction, confirmAction, describe, icon, notify, remoteTitle, run, stopHold, testSignal } from "./ui.js";
 import { Pad } from "./pad.js";
 import { learn } from "./learn.js";
 import { editorTools, keyOptions } from "./editor.js";
 import { History, discard } from "./history.js";
 import { archive, download, macroStatus, monitor, shortcuts } from "./library.js";
 import { gallery, states, switcher, updateCards } from "./gallery.js";
-import { interfaceSettings, prefs, savePrefs } from "./preferences.js";
+import { interfaceSettings, ordered, prefs, savePrefs } from "./preferences.js";
 import { template } from "./commands.js";
+import { Activities } from "./activities.js";
+import { quick } from "./catalog.js";
 
 const pad = new Pad(renderSelection);
 const edits = new History(pad, updateTitle);
+const activities = new Activities(refreshLibrary, refreshStatus);
 let status = { devices: {} };
 let remotes = [];
 let menuRemote;
@@ -61,9 +64,12 @@ function updateTitle() {
   if ($("#workspace").hidden) return;
   const { name, device, display } = pad.remote;
   $("#remote-name").textContent = display.alias || name;
-  $("#remote-title").title = name;
+  $("#remote-title").setAttribute("aria-label", `${pad.editing ? "Modifica" : "Cambia"} telecomando · ${remoteTitle(pad.remote)}`);
   const connection = status.mqtt ? states[status.devices[device]] || "Non presente" : "MQTT disconnesso";
-  $("#remote-status").textContent = [pad.editing ? "" : display.room, device, connection].filter(Boolean).join(" · ");
+  const detail = [pad.editing ? "" : display.room, device].filter(Boolean).join(" · ");
+  $("#remote-status span").textContent = detail;
+  $("#remote-status span:last-child").textContent = ` · ${connection}`;
+  $("#remote-title").title = `${name} · ${detail} · ${connection}`;
 }
 
 async function refreshStatus() {
@@ -117,8 +123,10 @@ function menu(remote) {
 }
 
 async function refreshLibrary() {
-  const [next, macros] = await Promise.all([api("remotes?summary=true"), api("macros")]);
+  const [next, macros, list] = await Promise.all([api("remotes?summary=true"), api("macros"), api("activities")]);
   remotes = next;
+  Object.assign(activities, { remotes, macros, list });
+  $("#dock").hidden = !remotes.length;
   $("#empty").hidden = !!remotes.length;
   $("#gallery").hidden = !remotes.length;
   gallery(remotes, openRemote, menu, () => status);
@@ -230,11 +238,12 @@ async function openRemote(remote, editing) {
   if (opening || !remote) return;
   opening = true;
   try {
-    const full = remote.buttons ? remote : await api(`remotes/${remote.id}`);
+    const full = await api(`remotes/${remote.id}`);
     const layout = editing ? await edits.begin(full) : full;
     if (!layout) return;
     if (!$("#library").hidden) scroll = window.scrollY;
     $("#library").hidden = true;
+    $("#activities").hidden = true;
     $("#workspace").hidden = false;
     $("#sent").hidden = true;
     pad.show(layout, editing);
@@ -257,14 +266,23 @@ function dirty() {
 
 $("#preview-layout").onclick = () => {
   previewIndex = pad.selected;
+  $("#live-preview").checked = false;
+  $("#live-preview").onchange();
+  $("#preview-banner").hidden = false;
   $("#end-preview").hidden = false;
   $("#edit").hidden = true;
   $("#workspace").classList.add("previewing");
   pad.show(pad.remote, false);
   updateTitle();
-  notify("Anteprima · I tasti programmati inviano comandi reali.");
+};
+$("#live-preview").onchange = () => {
+  stopHold();
+  $("#sent").hidden = true;
+  $("#preview-banner strong").textContent = $("#live-preview").checked ? "Invio IR reale attivo" : "Simulazione · nessun invio";
 };
 $("#end-preview").onclick = () => {
+  $("#preview-banner").hidden = $("#sent").hidden = true;
+  $("#live-preview").checked = false;
   $("#end-preview").hidden = true;
   $("#edit").hidden = false;
   $("#workspace").classList.remove("previewing");
@@ -282,16 +300,93 @@ window.addEventListener("beforeunload", event => {
 $("#back").onclick = async () => {
   if (opening) return;
   if (previewIndex !== null) return $("#end-preview").click();
-  if (dirty() && !await confirmAction("Esci senza salvare?", "Le modifiche e la bozza verranno eliminate.", "Scarta")) return;
-  if (dirty()) await discard(pad.remote.id);
+  if (dirty()) {
+    const action = await chooseAction("Esci dalla modifica?",
+      "Conserva la bozza in questo browser per riprenderla più tardi, oppure scarta le modifiche.", "Conserva bozza", "exit");
+    if (action === "discard") await discard(pad.remote.id);
+    else if (action !== "yes") return;
+    else if (!await edits.persist()) return notify("Bozza non salvata. Premi Salva prima di uscire.", true);
+  }
+  home();
+};
+
+function home() {
   stopHold();
   pad.expand(false);
   pad.remote = null;
+  $("#activities").hidden = true;
   $("#workspace").hidden = true;
   $("#library").hidden = false;
   window.scrollTo(0, scroll);
   run(null, refreshLibrary);
+}
+$("#activity-back").onclick = home;
+$("#go-library").onclick = () => {
+  if (!$("#workspace").hidden) $("#back").click();
+  else window.scrollTo(0, 0);
 };
+$("#go-activities").onclick = e => run(e.currentTarget, async () => {
+  if (opening || dirty()) return;
+  opening = true;
+  stopHold();
+  try {
+    if (!$("#library").hidden) scroll = window.scrollY;
+    await refreshLibrary();
+    await activities.show();
+    $("#library").hidden = $("#workspace").hidden = true;
+    pad.remote = null;
+    window.scrollTo(0, 0);
+  } finally { opening = false; }
+});
+
+document.addEventListener("stale-playback", () => run(null, async () => {
+  if (previewIndex !== null) {
+    $("#live-preview").checked = false;
+    $("#live-preview").onchange();
+  }
+  if (!$("#workspace").hidden && (pad.editing || previewIndex !== null)) return;
+  for (const id of ["#quick-dialog", "#universal-dialog", "#monitor-dialog"]) $(id).close();
+  await refreshLibrary();
+  if (!$("#activities").hidden) await activities.show();
+  else if (!$("#workspace").hidden && pad.remote && !pad.editing && previewIndex === null) {
+    const remote = remotes.find(r => r.id === pad.remote.id);
+    if (remote) await openRemote(remote, false);
+    else home();
+  }
+}));
+
+function switchRemote() {
+  const current = pad.remote;
+  const panel = document.createElement("div"), list = document.createElement("div");
+  panel.className = "stack";
+  list.className = "stack scroll-list";
+  const filter = document.createElement("input");
+  filter.type = "search";
+  filter.placeholder = "Cerca telecomando o stanza";
+  filter.setAttribute("aria-label", filter.placeholder);
+  const same = document.createElement("button");
+  const room = current.display.room;
+  same.hidden = !room;
+  same.textContent = `Solo ${room}`;
+  let local = !!room && remotes.some(r => r.id !== current.id && r.display.room === room);
+  function draw() {
+    same.setAttribute("aria-pressed", local);
+    const rows = ordered(remotes, filter.value).filter(r => !local || r.display.room === room);
+    list.replaceChildren(...rows.map(r => {
+      const b = document.createElement("button");
+      b.append(icon(r.display.icon || "ir"), remoteTitle(r));
+      b.setAttribute("aria-pressed", r.id === current.id);
+      b.onclick = () => { $("#quick-dialog").close(); openRemote(r, false); };
+      return b;
+    }));
+    if (!rows.length) list.textContent = "Nessun telecomando trovato.";
+  }
+  same.onclick = () => { local = !local; draw(); };
+  filter.oninput = draw;
+  panel.append(document.createTextNode(current.name), same, filter, list);
+  draw();
+  quick("Cambia telecomando", panel);
+}
 $("#edit").onclick = () => openRemote(pad.remote, true);
 $("#save").onclick = event => run(event.currentTarget, async () => {
   const { id, ...body } = pad.remote;
@@ -307,6 +402,7 @@ $("#save").onclick = event => run(event.currentTarget, async () => {
   notify("Telecomando salvato");
 });
 $("#remote-title").onclick = () => {
+  if (!pad.editing) return switchRemote();
   $("#rename").value = pad.remote.name;
   fillDevices($("#assign"), pad.remote.device);
   const d = pad.remote.display;
@@ -340,7 +436,11 @@ function renderSelection(key) {
     row.setAttribute("aria-pressed", i === pad.selected);
     row.append(icon(k.code ? "check" : "circle"), k.name);
     if (k.locked) row.append(icon("lock"));
-    row.onclick = () => { pad.select(i); pad.center(); };
+    row.onclick = event => {
+      pad.select(i);
+      pad.center();
+      if (!event.detail) $("#key-list").children[i].focus();
+    };
     return row;
   }));
   if (!key) return;
@@ -368,7 +468,7 @@ function startLearning(sequence = false, catalog) {
       }
     });
   }
-  learn(pad.remote.device, pad.key, catalog, sequence, next => {
+  learn(pad.remote, pad.key, catalog, sequence, next => {
     pad.select(pad.selected);
     if (next && pad.remote.buttons.some(k => !k.code)) {
       const after = pad.remote.buttons.findIndex((k, i) => i > pad.selected && !k.code);
@@ -387,8 +487,8 @@ editorTools(pad, () => {
 });
 $("#learn").onclick = () => startLearning();
 $("#test").onclick = event => run(event.currentTarget, async () => {
-  if (!pad.key.confirm || await confirmAction("Provare il comando?", pad.key.name, "Invia")) {
-    await transmit(pad.remote.device, pad.key, true);
+  if (!pad.key.confirm || await confirmAction("Provare il comando?", `${remoteTitle(pad.remote)} · ${pad.key.name}`, "Invia")) {
+    await testSignal(pad.remote, pad.key);
   }
 });
 

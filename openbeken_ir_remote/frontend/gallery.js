@@ -1,4 +1,4 @@
-import { $, bindKey, dragHandle, icon, notify } from "./ui.js";
+import { $, bindKey, dragHandle, icon, notify, remoteTitle } from "./ui.js";
 import { ordered, prefs, savePrefs } from "./preferences.js";
 
 export const states = { online: "Online", offline: "Offline", unknown: "Stato non noto" };
@@ -126,7 +126,7 @@ export function switcher(remotes, current, open) {
       b.setAttribute("aria-current", remote.id === current.id);
       const text = document.createElement("span"), detail = document.createElement("small");
       text.textContent = remote.display.alias || remote.name;
-      detail.textContent = remote.display.room || remote.device;
+      detail.textContent = [remote.display.room, remote.device].filter(Boolean).join(" · ");
       text.append(detail);
       b.append(remoteIcon(remote), text, icon("next"));
       b.onclick = () => open(remote, false);
@@ -140,12 +140,13 @@ export function switcher(remotes, current, open) {
   for (const remote of ordered(remotes)) {
     if (!remote.favorites.length) continue;
     const title = document.createElement("strong");
-    title.textContent = [remote.display.alias || remote.name, remote.display.room].filter(Boolean).join(" · ");
+    title.textContent = remoteTitle(remote);
     favorites.append(title);
     for (const key of remote.favorites) {
       const button = document.createElement("button");
       if (key.icon) button.append(icon(key.icon));
       button.append(key.alias || key.name);
+      button.setAttribute("aria-label", `${key.name} · ${remoteTitle(remote)}`);
       bindKey(button, remote, key, prefs.haptic);
       favorites.append(button);
     }

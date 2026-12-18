@@ -21,20 +21,24 @@ class MacroRunner:
         self.devices = set()
         self.status = None
 
-    def start(self, uid):
+    def start(self, uid, action=None):
         if self.task:
             raise HTTPException(409, "Una macro è già in corso.")
         macro = next((m for m in self.store.macros() if m["id"] == uid), None)
+        if action:
+            self.store.check_activity(action, macro_id=uid)
+            self.store.require_current(macro and macro["revision"], action.revision)
         if not macro:
             raise HTTPException(404, "Macro non trovata.")
         # Resolve the entire sequence before emitting anything. A later edit
         # cannot switch the targets of an already running sequence.
-        steps = self.store.resolve(macro["steps"])
+        steps = self.store.resolve(macro["steps"], action)
         devices = {tx.device for tx, _ in steps}
         for device in devices:
             self.broker.check(device)
         self.devices = devices
-        self.status = {"name": macro["name"], "step": 0, "total": len(steps), "state": "running"}
+        self.status = {"name": macro["name"], "step": 0, "total": len(steps), "state": "running",
+                       "devices": sorted(devices)}
         self.task = asyncio.create_task(self._run(steps))
         self.task.add_done_callback(self._finished)
 

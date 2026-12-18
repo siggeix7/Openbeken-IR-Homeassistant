@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from .models import Macro, Remote, Transmission, new_id
+from .models import Activity, Macro, Remote, Transmission, new_id
 
 
 class Store:
@@ -29,6 +29,11 @@ class Store:
             CREATE TABLE IF NOT EXISTS macros (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, revision INTEGER NOT NULL,
                 steps TEXT NOT NULL, expose INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS activities (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, revision INTEGER NOT NULL,
+                room TEXT NOT NULL, kind TEXT NOT NULL, macro_id TEXT REFERENCES macros(id),
+                controls TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS discovery (object_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS installation (id TEXT PRIMARY KEY);
@@ -143,6 +148,27 @@ class Store:
         )
         return copy_id
 
+    def recover(self, uid, remote, images):
+        """Insert a local draft as an independent copy. Never replace the shared remote."""
+        self.require_device(remote.device)
+        if remote.display.virtual:
+            if images[0] is not None:
+                raise HTTPException(400, "Un telecomando virtuale non ha una fotografia.")
+            images = (b"", b"")
+        elif images[0] is None:
+            images = self.image(uid, False), self.image(uid, True)
+        if remote.display.alias:
+            remote.display.alias = remote.display.alias[:32] + " (bozza)"
+        for key in remote.buttons:
+            key.id, key.expose, key.favorite = new_id(), False, False
+        copy_id = new_id()
+        self.db.execute(
+            "INSERT INTO remotes (id,name,device,buttons,display,photo,thumb) VALUES (?,?,?,?,?,?,?)",
+            (copy_id, remote.name[:56] + " (bozza)", remote.device,
+             json.dumps(remote.model_dump(include={"buttons"})["buttons"]), remote.display.model_dump_json(), *images),
+        )
+        return copy_id
+
     def delete(self, uid, revision):
         self.check_references(uid, set())
         self._check_revision(self.db.execute(
@@ -153,6 +179,68 @@ class Store:
         for macro in self.macros():
             if any(s["remote_id"] == uid and s["button_id"] not in remaining for s in macro["steps"]):
                 raise HTTPException(409, f"Un tasto è usato dalla macro “{macro['name']}”. Modificala prima.")
+        for activity in self.activities():
+            if any(c["remote_id"] == uid and c["button_id"] not in remaining for c in activity["controls"]):
+                raise HTTPException(409, f"Un tasto è usato dall’attività “{activity['name']}”. Modificala prima.")
+
+    def activities(self):
+        return [{**row, "controls": json.loads(row["controls"])}
+                for row in self.db.execute("SELECT * FROM activities ORDER BY rowid")]
+
+    def save_activity(self, activity: Activity, uid=None):
+        controls = activity.model_dump()["controls"]
+        commands = self.commands()
+        if any((c["remote_id"], c["button_id"]) not in commands for c in controls):
+            raise HTTPException(409, "Tasto non disponibile. Riapri l’attività e scegli un tasto programmato.")
+        if activity.macro_id and not self.db.execute("SELECT 1 FROM macros WHERE id=?", (activity.macro_id,)).fetchone():
+            raise HTTPException(409, "Macro non disponibile. Riapri l’attività.")
+        fields = (activity.name, activity.room, activity.kind, activity.macro_id, json.dumps(controls))
+        if not uid:
+            uid = new_id()
+            self.db.execute("INSERT INTO activities (name,room,kind,macro_id,controls,id,revision) "
+                            "VALUES (?,?,?,?,?,?,1)", (*fields, uid))
+        else:
+            self._check_revision(self.db.execute(
+                "UPDATE activities SET name=?, room=?, kind=?, macro_id=?, controls=?, revision=revision+1 "
+                "WHERE id=? AND revision=?", (*fields, uid, activity.revision)))
+        return uid
+
+    def delete_activity(self, uid, revision):
+        self._check_revision(self.db.execute("DELETE FROM activities WHERE id=? AND revision=?", (uid, revision)))
+
+    @staticmethod
+    def require_current(current, expected):
+        if current is None or current != expected:
+            raise HTTPException(412, "Dati aggiornati altrove. Invio annullato. Controlla prima di riprovare.")
+
+    def check_activity(self, action, macro_id=None):
+        if not action.activity_id:
+            return
+        row = self.db.execute("SELECT revision,macro_id,controls FROM activities WHERE id=?",
+                              (action.activity_id,)).fetchone()
+        self.require_current(row and row["revision"], action.activity_revision)
+        if macro_id:
+            linked = row["macro_id"] == macro_id
+        else:
+            linked = any(c["remote_id"] == action.remote_id and c["button_id"] == action.button_id
+                         for c in json.loads(row["controls"]))
+        if not linked:
+            raise HTTPException(409, "Il comando non appartiene all’attività.")
+
+    def check_remote(self, uid, revision):
+        row = self.db.execute("SELECT revision FROM remotes WHERE id=?", (uid,)).fetchone()
+        self.require_current(row and row[0], revision)
+
+    def press(self, action):
+        self.check_activity(action)
+        remote = next(iter(self.remotes(action.remote_id)), None)
+        self.require_current(remote and remote["revision"], action.revision)
+        key = next((b for b in remote["buttons"] if b["id"] == action.button_id and b.get("code")), None)
+        if not key:
+            raise HTTPException(409, "Tasto non disponibile.")
+        if key.get("confirm") and not action.confirmed:
+            raise HTTPException(409, "Questo tasto richiede conferma.")
+        return Transmission(device=remote["device"], **key)
 
     def macros(self):
         return [{**row, "expose": bool(row["expose"]), "steps": json.loads(row["steps"])}
@@ -162,14 +250,18 @@ class Store:
         return {(remote["id"], b["id"]): (remote["device"], b)
                 for remote in self.remotes() for b in remote["buttons"] if b.get("code")}
 
-    def resolve(self, steps):
+    def resolve(self, steps, action=None):
         commands = self.commands()
         result = []
         for step in steps:
+            if action:
+                self.check_remote(step["remote_id"], action.remotes.get(step["remote_id"]))
             target = commands.get((step["remote_id"], step["button_id"]))
             if not target:
                 raise HTTPException(409, "Tasto non disponibile. Riapri la macro e seleziona un altro tasto.")
             device, button = target
+            if action and button.get("confirm") and not action.confirmed:
+                raise HTTPException(409, "Questa macro richiede conferma.")
             result.append((Transmission(device=device, **button), step["delay_ms"] / 1000))
         return result
 
@@ -189,6 +281,9 @@ class Store:
         return uid
 
     def delete_macro(self, uid, revision):
+        activity = self.db.execute("SELECT name FROM activities WHERE macro_id=?", (uid,)).fetchone()
+        if activity:
+            raise HTTPException(409, f"Macro usata dall’attività “{activity[0]}”. Modificala prima.")
         self._check_revision(self.db.execute("DELETE FROM macros WHERE id=? AND revision=?", (uid, revision)))
 
     def published(self):

@@ -188,9 +188,12 @@ class RemoteEdit(Remote):
     photo: str | None = Field(default=None, max_length=23_000_000)
 
 
-class Step(BaseModel):
+class KeyRef(BaseModel):
     remote_id: Id
     button_id: Id
+
+
+class Step(KeyRef):
     delay_ms: StrictInt = Field(default=0, ge=0, le=10000)
 
 
@@ -205,3 +208,47 @@ class Macro(BaseModel):
         if sum(step.delay_ms for step in self.steps) > 30000:
             raise ValueError("Le attese della macro superano 30 secondi.")
         return self
+
+
+class Control(KeyRef):
+    slot: Literal[
+        "power", "back", "home", "up", "left", "ok", "right", "down", "channel-up", "channel-down",
+        "prev", "play", "next", "audio-power", "minus", "mute", "plus", "extra",
+    ]
+
+
+class Activity(BaseModel):
+    name: Name
+    revision: int = Field(default=1, ge=1)
+    room: Label = ""
+    kind: Literal["cinema", "music", "custom"] = "custom"
+    macro_id: Id | None = None
+    controls: list[Control] = Field(min_length=1, max_length=60)
+
+    @model_validator(mode="after")
+    def distinct_slots(self):
+        fixed = [c.slot for c in self.controls if c.slot != "extra"]
+        if len(set(fixed)) != len(fixed):
+            raise ValueError("Posizione già assegnata.")
+        return self
+
+
+class WebAction(BaseModel):
+    revision: int = Field(ge=1)
+    confirmed: bool = False
+    activity_id: Id | None = None
+    activity_revision: int | None = None
+
+
+class Press(WebAction, KeyRef):
+    """Normal playback never takes an IR packet from the browser."""
+
+
+class RunMacro(WebAction):
+    remotes: dict[Id, int]
+
+
+class TestSignal(Transmission):
+    """New captures and unsaved editor changes have no stored packet yet."""
+    remote_id: Id
+    revision: int = Field(ge=1)

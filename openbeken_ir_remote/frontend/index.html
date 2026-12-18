@@ -9,9 +9,13 @@
   <link rel="icon" href="static/brand.svg">
   <link rel="stylesheet" href="static/style.css">
   <link rel="stylesheet" href="static/controls.css">
+  <link rel="stylesheet" href="static/activities.css">
   <script type="module" src="static/main.js"></script>
 </head>
 <body>
+  <div id="macro-status" class="row" role="status" hidden>
+    <div><span></span><progress aria-label="Avanzamento macro"></progress></div><button id="stop-macro" class="danger push">Interrompi</button>
+  </div>
   <main id="library">
     <header class="mast">
       <div class="wrap row">
@@ -37,7 +41,8 @@
       <section id="empty" hidden>
         <div>
           <h1>Il tuo telecomando,<br><em>sul telefono.</em></h1>
-          <p>Scegli un modello o carica una foto e impara i comandi a infrarossi con OpenBeken.</p>
+          <p class="setup">Scegli un modello o carica una foto e impara i comandi a infrarossi con OpenBeken.</p>
+          <p class="usage-only">Nessun telecomando salvato. Per crearne uno scegli la modalità Completa in Interfaccia.</p>
           <button class="primary new-remote" data-icon="plus">Crea telecomando</button>
         </div>
         <img src="static/remote.svg" alt="">
@@ -75,9 +80,7 @@
           <div id="macro-list" class="tile-grid"></div>
           <p id="macro-empty">Combina più tasti, anche di telecomandi diversi, in una sola azione.</p>
         </div>
-        <div id="macro-status" class="row" role="status" hidden>
-          <div><span></span><progress aria-label="Avanzamento macro"></progress></div><button id="stop-macro" class="danger push">Interrompi</button>
-        </div>
+        <div id="macro-result"></div>
       </section>
       <section id="hardware" hidden>
         <div class="row heading">
@@ -93,12 +96,13 @@
   <main id="workspace" hidden>
     <header class="row pad-head">
       <button id="back" class="icon" data-icon="back" aria-label="Indietro"></button>
-      <button id="remote-title" class="plain" disabled>
-        <span><strong id="remote-name"></strong><small id="remote-status"></small></span>
+      <button id="remote-title" class="plain">
+        <span><strong id="remote-name"></strong><small id="remote-status"><span></span><span></span></small></span>
         <span data-icon="edit" class="edit-only"></span>
+        <span data-icon="down" class="play-only"></span>
       </button>
       <div class="modes segmented">
-        <button id="commands-mode" data-icon="grid">Comandi</button>
+        <button id="commands-mode" data-icon="grid"><span>Comandi</span></button>
         <button id="photo-mode" data-icon="photo">Foto</button>
       </div>
       <button id="edit" class="push play-only" data-icon="edit">Modifica</button>
@@ -109,6 +113,10 @@
         <button id="save" class="primary" data-icon="check">Salva</button>
       </div>
     </header>
+    <div class="row" id="preview-banner" hidden>
+      <strong>Simulazione · nessun invio</strong>
+      <label class="row"><input type="checkbox" id="live-preview">Prova reale</label>
+    </div>
     <div class="work-body">
       <aside class="rail play-only">
         <h2>Telecomandi</h2>
@@ -141,6 +149,7 @@
             <button id="plus" class="icon" data-icon="plus" aria-label="Ingrandisci"></button>
           </div>
           <button id="expand" class="icon" data-icon="expand" title="Schermo intero" aria-label="Schermo intero"></button>
+          <button id="full-favorites" class="icon play-only" data-icon="star" aria-label="Preferiti"></button>
         </div>
         <div id="sent" class="play-only" hidden role="status"></div>
       </section>
@@ -166,6 +175,72 @@
       </aside>
     </div>
   </main>
+
+  <main id="activities" hidden>
+    <header class="activity-header row">
+      <button id="activity-back" class="plain icon" data-icon="back" aria-label="Libreria"></button>
+      <img src="static/brand.svg" alt="" width="31" height="31"><strong>OpenBeken IR</strong>
+      <button class="link push" id="new-activity" data-icon="plus">Nuova attività</button>
+    </header>
+    <div class="activity-layout">
+      <aside>
+        <nav id="activity-tabs" aria-label="Attività"></nav>
+        <section id="sequence-info" hidden></section>
+      </aside>
+      <section id="activity-view">
+        <div class="row" id="activity-heading">
+          <div><select id="activity-filter" aria-label="Stanza dell’attività"></select><h1 id="activity-title"></h1></div>
+          <button id="edit-activity" class="icon plain" data-icon="edit" aria-label="Modifica attività"></button>
+          <button class="primary push" id="start-activity" data-icon="play" hidden></button>
+        </div>
+        <div id="activity-controls"></div>
+        <div id="activity-sent" role="status" hidden></div>
+      </section>
+    </div>
+  </main>
+
+  <nav id="dock" aria-label="Navigazione" hidden>
+    <button id="go-library" data-icon="ir">Libreria</button>
+    <button id="go-activities" data-icon="film">Attività</button>
+    <button id="go-favorites" data-icon="star">Preferiti</button>
+    <button id="go-macros" data-icon="macro">Macro</button>
+  </nav>
+  <dialog id="quick-dialog" class="roomy" aria-labelledby="quick-title">
+    <div class="row heading"><h2 id="quick-title"></h2><button class="plain icon push" data-close data-icon="close" aria-label="Chiudi"></button></div>
+    <div id="quick-body"></div>
+  </dialog>
+  <dialog id="picker" class="roomy" aria-labelledby="picker-title">
+    <div class="row heading"><h2 id="picker-title">Scegli un tasto</h2><button class="plain icon push" data-close data-icon="close" aria-label="Chiudi"></button></div>
+    <div class="stack">
+      <input id="pick-search" type="search" placeholder="Cerca tasto, stanza o telecomando" aria-label="Cerca tasto" autofocus>
+      <div class="row"><select id="pick-room" aria-label="Stanza"></select><select id="pick-remote" aria-label="Telecomando"></select></div>
+      <div id="pick-keys" class="scroll-list stack"></div>
+    </div>
+  </dialog>
+  <dialog id="activity-dialog" class="roomy" aria-labelledby="activity-editor-title">
+    <form id="activity-form">
+      <div class="row heading"><h2 id="activity-editor-title">Nuova attività</h2><button class="plain icon push" type="button" data-close data-icon="close" aria-label="Chiudi"></button></div>
+      <div class="row actions">
+        <label>Nome<input id="activity-name" maxlength="64" required placeholder="Es. Cinema"></label>
+        <label>Stanza<input id="activity-room" list="rooms" maxlength="40" placeholder="Es. Soggiorno"></label>
+      </div>
+      <label>Modello<select id="activity-kind"><option value="cinema">Cinema</option><option value="music">Musica</option><option value="custom">Personalizzato</option></select></label>
+      <details id="activity-preset" open>
+        <summary>Compila dai telecomandi</summary>
+        <div class="stack">
+          <label>Comandi principali<select id="activity-source"></select></label>
+          <label>Volume e muto<select id="activity-audio"></select></label>
+          <button id="fill-activity" type="button" data-icon="grid">Proponi disposizione</button>
+          <small>Usa i nomi dei tasti programmati. Controlla gli abbinamenti prima di salvare.</small>
+        </div>
+      </details>
+      <label>Macro da avviare con il pulsante Avvia<select id="activity-macro"></select></label>
+      <div id="assignments" class="stack"></div>
+      <button id="more-control" type="button" data-icon="plus">Aggiungi comando</button>
+      <button id="delete-activity" type="button" class="danger">Elimina attività</button>
+      <div class="row actions sticky"><button type="button" data-close>Annulla</button><button class="primary">Salva attività</button></div>
+    </form>
+  </dialog>
 
   <dialog id="new-dialog" aria-labelledby="new-title">
     <form id="new-form">
@@ -218,6 +293,8 @@
         <option value="wall">Tablet a parete · solo uso e schermo attivo</option>
       </select></label>
       <label class="row check"><input id="reopen" type="checkbox">Apri l’ultimo telecomando all’avvio</label>
+      <label class="row check"><input id="ready-only" type="checkbox">Mostra solo i tasti programmati in uso</label>
+      <label class="row check"><input id="auto-zoom" type="checkbox">Ingrandisci i tasti piccoli selezionati nell’editor foto</label>
       <label>Vibrazione alla pressione<select id="haptic">
         <option value="0">Disattivata</option><option value="16">Leggera</option>
         <option value="35">Media</option><option value="65">Forte</option>
@@ -285,6 +362,13 @@
   <dialog id="key-dialog" aria-labelledby="key-title">
     <form id="key-form">
       <h2 id="key-title">Opzioni tasto</h2>
+      <div class="row" id="key-tabs" aria-label="Proprietà">
+        <button type="button" data-panel="general-options">Tasto</button>
+        <button type="button" data-panel="command-options">Comandi</button>
+        <button type="button" data-panel="photo-options">Foto</button>
+        <button type="button" data-panel="key-playback">Segnale</button>
+      </div>
+      <div id="general-options" class="stack">
       <label>Nome<input id="key-name" maxlength="64" required></label>
       <label>Nome breve (facoltativo)<input id="key-alias" maxlength="40"></label>
       <label class="row check"><input id="favorite" type="checkbox">Aggiungi ai preferiti</label>
@@ -292,8 +376,8 @@
       <label class="row check"><input id="confirm-send" type="checkbox">Conferma prima dell’invio dall’interfaccia</label>
       <label class="row check"><input id="repeat" type="checkbox">Ripeti tenendo premuto</label>
       <label class="row">Colore<input type="color" id="color"></label>
-      <details id="command-options">
-        <summary>Vista Comandi · icona e disposizione</summary>
+      </div>
+      <div id="command-options" hidden>
         <div class="stack">
           <label>Icona<select id="command-icon"></select></label>
           <label>Gruppo<input id="group" list="groups" maxlength="40" placeholder="Es. Sorgenti"></label>
@@ -305,11 +389,17 @@
           <label>Ordine del tasto<input type="number" id="key-index" min="1" required></label>
           <small>I gruppi seguono l’ordine del primo tasto. Puoi anche trascinare i tasti nella vista Comandi.</small>
         </div>
-      </details>
-      <details id="photo-options">
-      <summary>Foto · posizione e aspetto</summary>
+      </div>
+      <div id="photo-options" hidden>
       <div class="stack">
       <label class="row check"><input id="locked" type="checkbox">Blocca posizione e dimensioni sulla foto</label>
+      <div class="row" id="nudge">
+        <button type="button" data-icon="left" data-move="x:-1" aria-label="Sposta a sinistra"></button>
+        <button type="button" data-icon="up" data-move="y:-1" aria-label="Sposta in alto"></button>
+        <button type="button" data-icon="down" data-move="y:1" aria-label="Sposta in basso"></button>
+        <button type="button" data-icon="right" data-move="x:1" aria-label="Sposta a destra"></button>
+      </div>
+      <small>Ogni freccia sposta il tasto dello 0,1% della foto.</small>
       <div id="geometry"></div>
       <fieldset>
         <legend>Forma</legend>
@@ -322,8 +412,8 @@
         <input type="range" id="opacity" min="0" max="100">
       </label>
       <label class="row check"><input id="show-label" type="checkbox">Mostra nome sul tasto</label>
-      </div></details>
-      <div id="key-playback"></div>
+      </div></div>
+      <div id="key-playback" hidden></div>
       <div class="row actions"><button type="button" id="copy-style">Copia stile</button><button type="button" id="paste-style" disabled>Incolla stile</button></div>
       <div class="row actions">
         <button type="button" id="copy-key" data-icon="copy">Duplica</button>
@@ -443,6 +533,8 @@
       <small>Imposta l’attesa prima del passo successivo in secondi. Massimo 30 passi e 30 secondi di attese.</small>
       <div id="steps" class="stack"></div>
       <button id="add-step" type="button" data-icon="plus">Aggiungi passo</button>
+      <button id="simulate-macro" type="button" data-icon="eye">Simula senza inviare</button>
+      <div id="simulation" role="status" hidden></div>
       <label class="row check"><input id="macro-expose" type="checkbox">Crea pulsante in Home Assistant</label>
       <div class="row actions"><button type="button" class="danger" id="delete-macro">Elimina</button><button class="primary">Salva macro</button></div>
     </form>
@@ -467,7 +559,7 @@
       <button id="import-remote">Aggiungi da file ZIP</button>
       <small>Per condividerne uno usa ⋯ → Esporta e condividi.</small>
       <h3>Backup della libreria</h3>
-      <small>Include dispositivi, telecomandi, foto, codici, preferiti, macro e scelte di pubblicazione. Esclude credenziali MQTT e bozze locali.</small>
+      <small>Include dispositivi, telecomandi, foto, codici, preferiti, macro, attività e scelte di pubblicazione. Esclude credenziali MQTT e bozze locali.</small>
       <button class="primary" id="backup">Scarica backup</button>
       <button id="restore">Ripristina backup completo</button>
       <input type="file" id="archive-file" accept=".zip,application/zip" hidden>

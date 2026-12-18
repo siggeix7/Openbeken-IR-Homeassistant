@@ -1,5 +1,5 @@
 import { $, bindKey, dragHandle, icon, newId } from "./ui.js";
-import { prefs } from "./preferences.js";
+import { prefs, savePrefs } from "./preferences.js";
 
 const icons = {
   ir: "Telecomando", tv: "Televisore", amp: "Amplificatore", climate: "Climatizzatore",
@@ -7,6 +7,7 @@ const icons = {
   bt: "Bluetooth", aux: "AUX", optical: "Ottico", hdmi: "HDMI", prev: "Precedente",
   playback: "Play / pausa", forward: "Successivo", back: "Indietro", grid: "Menu",
   star: "Stella", check: "Conferma", tune: "Opzioni", circle: "Cerchio", square: "Quadrato",
+  up: "Su", down: "Giù", left: "Sinistra", right: "Destra", home: "Home",
 };
 for (const id of ["#command-icon", "#remote-icon"]) {
   $(id).replaceChildren(new Option("Automatica", ""),
@@ -64,6 +65,39 @@ export function groupFor(key) {
   return key.group || automatic(key.name)[0];
 }
 
+const directions = ["up", "left", "ok", "right", "down"];
+const roles = new Map(Object.entries({
+  su: "up", up: "up", giu: "down", down: "down", sinistra: "left", left: "left", destra: "right", right: "right",
+  ok: "ok", enter: "ok", conferma: "ok", home: "home", indietro: "back", back: "back", return: "back",
+  "canale+": "channel-up", "canale-": "channel-down", "ch+": "channel-up", "ch-": "channel-down",
+  play: "play", "play/pausa": "play", "play/pause": "play", next: "next", prev: "prev",
+}));
+
+export function keyRole(key) {
+  const name = key.name.toLowerCase().replaceAll(" ", "").replaceAll("−", "-").replace("ù", "u");
+  if (roles.has(name)) return roles.get(name);
+  const glyph = key.icon || automatic(key.name)[1];
+  if (["plus", "minus"].includes(glyph) && groupFor(key) !== "Volume") return null;
+  if (glyph === "playback") return "play";
+  if (glyph === "forward") return "next";
+  if (glyph === "check") return "ok";
+  return ["power", "plus", "minus", "mute", "prev", "back", "home", ...directions].includes(glyph) ? glyph : null;
+}
+
+export function directionPad(get) {
+  const pad = document.createElement("div");
+  pad.className = "direction-pad";
+  for (const role of directions) {
+    const b = get(role);
+    if (!b) continue;
+    b.dataset.direction = role;
+    b.style.removeProperty("grid-column");
+    b.replaceChildren(role === "ok" ? "OK" : icon(role));
+    pad.append(b);
+  }
+  return pad.childElementCount ? pad : null;
+}
+
 function command(pad, key, index) {
   const el = document.createElement("button");
   el.className = "command";
@@ -89,7 +123,10 @@ function command(pad, key, index) {
   }
   if (pad.editing) {
     el.setAttribute("aria-pressed", index === pad.selected);
-    el.onclick = () => pad.select(index);
+    el.onclick = e => {
+      pad.select(index);
+      if (!e.detail) $(`.command[data-index="${index}"]`)?.focus();
+    };
     const handle = document.createElement("i");
     handle.append(icon("drag"));
     dragHandle(handle, el, ".command", over => {
@@ -113,6 +150,7 @@ export function renderBoard(pad) {
   const scroll = board.scrollTop;
   const groups = new Map();
   pad.remote.buttons.forEach((key, index) => {
+    if (!pad.editing && prefs.readyOnly && !key.code) return;
     const name = groupFor(key);
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(command(pad, key, index));
@@ -121,7 +159,7 @@ export function renderBoard(pad) {
   panel.className = "panel";
   if (!groups.size) {
     const empty = document.createElement("p");
-    empty.textContent = !pad.editing ? "Nessun tasto configurato." : pad.remote.display.virtual
+    empty.textContent = !pad.editing ? "Nessun tasto disponibile." : pad.remote.display.virtual
       ? "Premi + Tasto per aggiungere il primo comando." : "Crea i tasti sulla foto per vederli qui.";
     panel.append(empty);
   }
@@ -131,6 +169,24 @@ export function renderBoard(pad) {
     title.textContent = name;
     const controls = document.createElement("div");
     controls.className = "controls";
+    if (!pad.editing) {
+      const id = pad.remote.id;
+      const toggle = document.createElement("button");
+      toggle.className = "group-toggle plain";
+      toggle.append(name, icon("down"));
+      title.replaceChildren(toggle);
+      const sync = () => {
+        controls.hidden = !!prefs.folded[id]?.includes(name);
+        toggle.setAttribute("aria-expanded", !controls.hidden);
+      };
+      toggle.onclick = () => {
+        const closed = prefs.folded[id] || [];
+        prefs.folded[id] = controls.hidden ? closed.filter(g => g !== name) : [...closed, name];
+        sync();
+        savePrefs();
+      };
+      sync();
+    }
     if (name === "Volume") {
       section.className = "volume";
       title.prepend(icon("sound"));
@@ -146,7 +202,17 @@ export function renderBoard(pad) {
     }
     if (name === "Alimentazione" && items.every(b => b.classList.contains("standard"))) section.className = "power";
     if (name === "Riproduzione") section.className = "transport";
-    controls.append(...items);
+    const arrows = new Map();
+    for (const b of items) {
+      if (!b.classList.contains("standard")) continue;
+      const role = keyRole(pad.remote.buttons[b.dataset.index]);
+      if (directions.includes(role)) arrows.set(role, b);
+    }
+    if (!pad.editing && arrows.size === 5 && items.every(el => el.classList.contains("standard"))) {
+      controls.append(directionPad(role => arrows.get(role)));
+      const used = new Set(arrows.values());
+      controls.append(...items.filter(b => !used.has(b)));
+    } else controls.append(...items);
     section.append(title, controls);
     panel.append(section);
   }

@@ -2,25 +2,31 @@
 
 Crea telecomandi a infrarossi da usare nell'app di Home Assistant. Parti da una foto o da un modello, apprendi i tasti con OpenBeken e invia i comandi via MQTT.
 
-Con la **0.4.0** puoi passare da **Foto** a **Comandi** per avere tasti grandi anche sul telefono. Le due viste usano gli stessi codici: puoi provarle subito sui telecomandi che hai già configurato.
+Con la **0.5.0** puoi riunire più telecomandi in **Attività**. Per esempio, usa i canali della TV e il volume dell’amplificatore nella stessa schermata. Scegli i tasti già appresi e, se vuoi, associa una macro al pulsante **Avvia**.
 
 [![Aggiungi il repository a Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsiggeix7%2FOpenbeken-IR-Homeassistant)
 
-![Vista Comandi su desktop con telecomandi e preferiti a fianco](docs/comandi.png)
+![Attività Cinema con telecomando TV, amplificatore e macro su desktop](docs/attivita.png)
 
-| Posiziona i tasti | Apprendi il codice | Usa i comandi |
+| Cinema | Musica | Comandi |
 |:---:|:---:|:---:|
-| ![Editor](docs/editor.png) | ![Apprendimento](docs/apprendimento.png) | ![Telecomando](docs/telecomando.png) |
+| ![TV e amplificatore](docs/cinema.png) | ![Sorgenti e volume](docs/musica.png) | ![Telecomando](docs/telecomando.png) |
+
+| Posiziona i tasti | Apprendi il codice | Regola la posizione |
+|:---:|:---:|:---:|
+| ![Editor](docs/editor.png) | ![Apprendimento](docs/apprendimento.png) | ![Opzioni foto](docs/posizione.png) |
 
 Schermate dell'app con telecomando e segnali di esempio.
 
 ## Funzioni
 
+- **Attività:** modelli Cinema, Musica e Personalizzato. Combina pulsanti di apparecchi diversi, pad direzionale, sorgenti e volume senza duplicare i codici.
+- **Foto e Comandi:** passa dalla fotografia ai tasti grandi, chiudi i gruppi che usi meno e tocca il titolo per cambiare telecomando. [Vista desktop](docs/comandi.png).
 - **Telecomandi virtuali:** televisore, amplificatore, climatizzatore, impianto stereo e modello personalizzato. Scegli gruppi, ordine, dimensioni, icone e colori.
 - **Libreria:** ricerca, stanze e categorie, preferiti, telecomandi fissati e recenti. Tema chiaro, scuro o automatico e modalità semplificata o tablet a parete.
 - **Editor:** riconoscimento locale sperimentale dei tasti, zoom a due dita, lente e guide, ritaglio e rotazione, griglie, selezione multipla, annulla/ripristina e bozze.
 - **Apprendimento:** registrazione singola o verifica su tre pressioni, confronto con comandi già salvati e programmazione in sequenza. Monitor IR e regolazione di pause e ripetizioni.
-- **Universale e macro:** cerca un tasto in tutti i telecomandi, aggiungilo ai preferiti o componi una sequenza con attese.
+- **Universale e macro:** cerca per parole, filtra per stanza e telecomando, aggiungi preferiti o componi una sequenza con attese. Simula le macro senza inviare comandi.
 - **Home Assistant:** abilita **Crea pulsante in Home Assistant** su un tasto o su una macro. Con MQTT Discovery puoi usarlo direttamente in una plancia o con l’azione `button.press`.
 - **Archivio:** condividi un singolo telecomando o scarica il backup della libreria in formato ZIP.
 
@@ -39,7 +45,7 @@ Per **Home Assistant OS** su `amd64` o `aarch64`, con broker MQTT e un dispositi
 
 Il broker fornito da Home Assistant è rilevato automaticamente. Per un broker esterno usa la scheda **Configurazione** dell'app. L'editor non richiede YAML, HACS o automazioni per i singoli tasti.
 
-**Aggiornamento:** usa **Impostazioni → App → OpenBeken IR Remote → Aggiorna**. L’app aggiorna i tasti esistenti al primo avvio, conservando foto, codici e dispositivi.
+**Aggiornamento:** usa **Impostazioni → App → OpenBeken IR Remote → Aggiorna**, quindi riapri la pagina su ciascun dispositivo. L’app conserva telecomandi, foto, codici, dispositivi, macro e pubblicazioni. Per provare la nuova vista, scegli **Attività → Nuova attività**.
 
 **[Guida completa: configurazione, apprendimento, compatibilità e diagnosi](openbeken_ir_remote/DOCS.md)**
 

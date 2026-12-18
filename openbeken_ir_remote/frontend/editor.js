@@ -216,6 +216,38 @@ export function editorTools(pad, sequence) {
 
 export function keyOptions(pad) {
   const dialog = $("#key-dialog");
+  const tabs = [...document.querySelectorAll("#key-tabs button")];
+  function panel(id) {
+    for (const tab of tabs) {
+      const selected = tab.dataset.panel === id;
+      tab.setAttribute("aria-pressed", selected);
+      $(`#${tab.dataset.panel}`).hidden = !selected;
+    }
+    dialog.scrollTop = 0;
+  }
+  for (const tab of tabs) tab.onclick = () => panel(tab.dataset.panel);
+  dialog.addEventListener("invalid", e => {
+    const tab = tabs.find(b => $(`#${b.dataset.panel}`).contains(e.target));
+    if (tab) panel(tab.dataset.panel);
+  }, true);
+  for (const b of document.querySelectorAll("#nudge button")) b.onclick = () => {
+    const [axis, sign] = b.dataset.move.split(":");
+    const field = name => $(`#geometry [data-field="${name}"]`);
+    const input = field(axis), limit = 100 - Number(field(axis === "x" ? "w" : "h").value);
+    input.value = Math.max(0, Math.min(limit, Number(input.value) + Number(sign) / 10)).toFixed(4);
+  };
+  document.addEventListener("keydown", e => {
+    if (!pad.editing || pad.commands || !pad.key || pad.key.locked || pad.gesture || $("#workspace").hidden ||
+        $("dialog[open]") || e.target.closest("select,input,textarea") || e.altKey || e.ctrlKey || e.metaKey) return;
+    const move = { ArrowLeft: ["x", -1], ArrowRight: ["x", 1], ArrowUp: ["y", -1], ArrowDown: ["y", 1] }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    const [axis, delta] = move, key = pad.key;
+    key[axis] = Math.max(0, Math.min(1 - key[axis === "x" ? "w" : "h"], key[axis] + delta * (e.shiftKey ? .01 : .001)));
+    pad.select(pad.selected);
+    pad.center();
+    $(".key.active")?.focus({ preventScroll: true });
+  });
   let readOptions, pending;
   const geometry = { x: "Sinistra", y: "Alto", w: "Larghezza", h: "Altezza" };
   const style = () => ({
@@ -249,7 +281,7 @@ export function keyOptions(pad) {
   $("#ellipse").onclick = () => shape("ellipse");
   $("#opacity").oninput = () => { $("#percentage").value = `${$("#opacity").value}%`; };
   $("#locked").onchange = () => {
-    for (const input of document.querySelectorAll("#geometry input")) input.disabled = $("#locked").checked;
+    for (const input of document.querySelectorAll("#geometry input, #nudge button")) input.disabled = $("#locked").checked;
   };
   $("#confirm-send").onchange = () => {
     $("#repeat").disabled = $("#confirm-send").checked;
@@ -274,9 +306,7 @@ export function keyOptions(pad) {
     $("#favorite").checked = !!key.favorite;
     $("#expose").checked = !!key.expose;
     $("#locked").checked = !!key.locked;
-    $("#command-options").open = pad.commands;
-    $("#photo-options").hidden = !!pad.remote.display.virtual;
-    $("#photo-options").open = !pad.commands;
+    $("#key-tabs [data-panel=photo-options]").hidden = !!pad.remote.display.virtual;
     $("#group").value = key.group || "";
     $("#group").placeholder = `Automatico · ${groupFor(key)}`;
     $("#groups").replaceChildren(...[...new Set(keys.map(groupFor))].map(s => new Option(s, s)));
@@ -298,6 +328,9 @@ export function keyOptions(pad) {
     }));
     $("#locked").onchange();
     readOptions = playback("#key-playback", key);
+    $("#key-playback details").open = true;
+    $("#key-tabs [data-panel=key-playback]").hidden = !key.code;
+    panel("general-options");
     showStyle(key);
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -310,14 +343,21 @@ export function keyOptions(pad) {
       group: $("#group").value.trim(), column: Number($("#column").value),
       favorite: $("#favorite").checked, expose: $("#expose").checked, repeat: $("#repeat").checked,
       confirm: $("#confirm-send").checked, locked: $("#locked").checked };
-    if (key.column + key.span > 4) return notify("Riduci la larghezza o scegli una colonna precedente.", true);
+    if (key.column + key.span > 4) {
+      panel("command-options");
+      return notify("Riduci la larghezza o scegli una colonna precedente.", true);
+    }
     for (const input of document.querySelectorAll("#geometry input")) {
       if (!input.disabled && input.defaultValue !== input.value) key[input.dataset.field] = Number(input.value) / 100;
     }
     if (!key.w || !key.h || key.x + key.w > 1.000001 || key.y + key.h > 1.000001) {
+      panel("photo-options");
       return notify("Controlla dimensioni e posizione: il tasto deve rientrare nella foto.", true);
     }
-    try { Object.assign(key, readOptions()); } catch (error) { return notify(error.message, true); }
+    try { Object.assign(key, readOptions()); } catch (error) {
+      panel("key-playback");
+      return notify(error.message, true);
+    }
     const target = Number($("#key-index").value) - 1;
     if (!pending) pad.remote.buttons.splice(pad.selected, 1);
     pad.remote.buttons.splice(target, 0, key);

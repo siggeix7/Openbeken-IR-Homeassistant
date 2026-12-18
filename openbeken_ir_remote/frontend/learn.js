@@ -1,10 +1,11 @@
-import { $, describe, notify, run, socketFor, transmit } from "./ui.js";
+import { $, describe, notify, run, socketFor, testSignal } from "./ui.js";
 import { consensus, matches, playback } from "./signals.js";
 
 const dialog = $("#learn-dialog");
 
 // Each capture has its own socket. Closing the dialog also releases the receiver.
-export function learn(device, button, remotes, sequence, onAccept) {
+export function learn(remote, button, remotes, sequence, onAccept) {
+  const { device } = remote;
   let socket, timeout, tick, candidate, readOptions;
   const samples = [];
   $("#sequence").checked = sequence;
@@ -94,7 +95,7 @@ export function learn(device, button, remotes, sequence, onAccept) {
     samples.length = 0;
     start();
   };
-  $("#preview-code").onclick = e => run(e.currentTarget, () => transmit(device, { code: candidate, ...readOptions() }, true));
+  $("#preview-code").onclick = e => run(e.currentTarget, () => testSignal(remote, { code: candidate, ...readOptions() }));
   $("#accept").onclick = () => {
     if (!candidate) return;
     try {
